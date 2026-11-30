@@ -19,13 +19,13 @@
   
   <h1>日本酒をさがす</h1>
   <p class="lead">銘柄名や味の特徴・風味から、気になる日本酒を探せます。</p>
+  <p class="muted" th:if="${guestEntry}">
+    気になる銘柄をこのブラウザに残せます。<a th:href="@{/guest(next='search')}">登録せずに試す</a>
+  </p>
 
-  <!--
-    検索フォーム：method="get" のため、送信内容はクエリパラメータとして
-    /search?name=...&keyword=...&type=...&taste=...&priceRange=...&sort=...&page=... の形でURLに現れる
-    （SakeSearchController.search()の@RequestParamで受け取る）。
-  -->
-  <form class="search-form" method="get" th:action="@{/search}" aria-label="検索条件">
+  <!-- 保存を始めた利用者の検索ボタンだけを関心として扱う。結果URLは引き続き共有できる。 -->
+  <form class="search-form" method="get" th:method="${guestEntry ? 'get' : 'post'}"
+        th:action="@{/search}" aria-label="検索条件">
     <div class="search-field">
       <label for="search-keyword">キーワード</label>
       <input id="search-keyword" name="keyword" type="search" th:value="${keyword}"
@@ -90,6 +90,10 @@
       <p class="badge" th:text="${sake.type}"></p>
       <h2 th:text="${sake.name}"></h2>
       <div th:replace="~{fragments/sake-comparison :: comparison(sake=${sake})}"></div>
+      <p class="recommendation-reason" th:if="${result.recommendationReasons.containsKey(sake.id)}">
+        <strong>おすすめした理由</strong><br>
+        <span th:text="${result.recommendationReasons.get(sake.id)}"></span>
+      </p>
       <!-- 公開レビューがある銘柄だけ平均の星を表示し、0件のときは評価なしの案内を表示する。 -->
       <p th:if="${sake.reviewCount > 0}" th:text="|★ ${#numbers.formatDecimal(sake.averageRating, 1, 1)} / 5（${sake.reviewCount}件）|"></p>
       <p class="muted" th:unless="${sake.reviewCount > 0}">まだ評価がありません</p>

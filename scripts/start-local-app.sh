@@ -1,5 +1,5 @@
 #!/bin/sh
-# リポジトリのDB設定を使い、メールだけをローカル受信箱に固定する。
+# リポジトリのDB設定を使い、メールをローカル受信箱に固定する。研究集計は無効にする。
 set -eu
 cd "$(dirname "$0")/.."
 if [ ! -f build/libs/issho-no-deai-0.0.1-SNAPSHOT.jar ]; then
@@ -13,4 +13,4 @@ exec java -jar build/libs/issho-no-deai-0.0.1-SNAPSHOT.jar \
   --spring.mail.properties.mail.smtp.starttls.enable=false \
   --spring.mail.properties.mail.smtp.starttls.required=false \
   --app.mail.from=no-reply@issho-no-deai.local \
-  --app.base-url=http://localhost:8080
+  --app.base-url=http://localhost:8080 +  --app.guest.measurement-enabled=false

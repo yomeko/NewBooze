@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ゲストから本登録への移行 | 一升の出会い</title>
+  <link rel="stylesheet" th:href="@{/css/style.css}">
+  <link rel="stylesheet" th:href="@{/css/admin.css}">
+</head>
+<body>
+<header th:replace="~{fragments/site-header :: siteHeader('admin')}"></header>
+<main class="section page">
+  <a th:href="@{/admin}">← 管理トップへ戻る</a>
+  <h1>ゲストから本登録への移行</h1>
+  <p>診断完了、タグ付き検索、気になる銘柄の保存のいずれかを最初に行った日を、利用開始日として集計します。件数はブラウザ単位です。</p>
+  <form class="actions" method="get" th:action="@{/admin/guest-funnel}">
+    <label>利用開始日（開始） <input type="date" name="from" th:value="${from}"></label>
+    <label>利用開始日（終了） <input type="date" name="to" th:value="${to}"></label>
+    <button type="submit" class="button">絞り込む</button>
+  </form>
+  <p role="alert" th:if="${rangeError}" th:text="${rangeError}"></p>
+  <p role="status" th:if="${funnelUnavailable}">集計を取得できませんでした。時間をおいて再読み込みしてください。</p>
+  <section class="guide-step" th:if="${days != null}" aria-labelledby="guest-funnel-summary">
+    <h2 id="guest-funnel-summary">対象期間の本登録率</h2>
+    <p><strong th:text="${registrationRate}">—</strong> <span th:text="|本登録完了 ${registered} ÷ 利用開始 ${started} × 100|"></span></p>
+    <p th:if="${#lists.isEmpty(days)}">この期間に集計対象となる利用はまだありません。</p>
+    <div th:unless="${#lists.isEmpty(days)}" class="guest-funnel-scroll" tabindex="0" role="region" aria-label="利用開始日別の集計表">
+      <table class="admin-view-daily-table guest-funnel-table">
+        <caption>利用開始日別の件数（日本時間）</caption>
+        <thead><tr>
+          <th scope="col">利用開始日</th><th scope="col">利用開始</th><th scope="col">登録案内表示</th>
+          <th scope="col">登録開始</th><th scope="col">本登録完了</th><th scope="col">引き継ぎ成功</th><th scope="col">本登録率</th>
+        </tr></thead>
+        <tbody><tr th:each="day : ${days}">
+          <th scope="row" th:text="${day.counts.startedOn}"></th>
+          <td th:text="${day.counts.started}"></td><td th:text="${day.counts.offerShown}"></td>
+          <td th:text="${day.counts.signupStarted}"></td><td th:text="${day.counts.registered}"></td>
+          <td th:text="${day.counts.transferred}"></td><td th:text="${day.registrationRate}"></td>
+        </tr></tbody>
+      </table>
+    </div>
+    <p class="muted">利用開始日の新しい行ほど登録までに経過した時間が短くなります。Cookieの削除や複数端末の利用で、同じ人が複数件になることがあります。</p>
+  </section>
+</main>
+<script th:src="@{/js/main.js}"></script>
+</body>
+</html>

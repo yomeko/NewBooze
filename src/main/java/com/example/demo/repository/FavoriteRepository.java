@@ -19,6 +19,8 @@ public interface FavoriteRepository extends JpaRepository<Favorite, FavoriteId> 
     @EntityGraph(attributePaths = "sake")
     List<Favorite> findByIdUserIdOrderByCreatedAtDesc(Long userId);
 
+    List<Favorite> findTop8ByIdUserIdOrderByCreatedAtDescIdSakeIdDesc(Long userId);
+
     boolean existsByIdUserIdAndIdSakeId(Long userId, Long sakeId);
 
     @Query("select f.id.sakeId from Favorite f where f.id.userId = :userId and f.id.sakeId in :sakeIds")

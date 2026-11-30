@@ -2,10 +2,14 @@ package com.example.demo.controller;
 
 import com.example.demo.dto.SignupForm;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.service.AnalyticsRequestPolicy;
 import com.example.demo.service.EmailVerificationService;
+import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mail.MailException;
-import jakarta.validation.Valid;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -23,10 +27,12 @@ public class AuthController {
 
     private final UserRepository userRepository;
     private final EmailVerificationService verification;
+    private final GuestService guests;
 
-    public AuthController(UserRepository userRepository, EmailVerificationService verification) {
+    public AuthController(UserRepository userRepository, EmailVerificationService verification, GuestService guests) {
         this.userRepository = userRepository;
         this.verification = verification;
+        this.guests = guests;
     }
 
     /**
@@ -42,8 +48,11 @@ public class AuthController {
      * 空のSignupFormを用意して新規登録画面へ渡す。
      */
     @GetMapping("/signup")
-    public String signupForm(Model model) {
+    public String signupForm(Model model, HttpServletRequest request) {
         model.addAttribute("signupForm", new SignupForm());
+        String guestToken = signupGuestToken(request);
+        if (guestToken != null && AnalyticsRequestPolicy.isHumanNavigation(request)) guests.markOffer(guestToken);
+        model.addAttribute("guestSignup", guestToken != null);
         return "auth/signup";
     }
 
@@ -54,8 +63,9 @@ public class AuthController {
      */
     @PostMapping("/signup")
     public String signup(@Valid @ModelAttribute("signupForm") SignupForm form,
-                          BindingResult bindingResult) {
-
+                          BindingResult bindingResult, Model model, HttpServletRequest request) {
+        String guestToken = signupGuestToken(request);
+        model.addAttribute("guestSignup", guestToken != null);
         if (bindingResult.hasErrors()) {
             return "auth/signup";
         }
@@ -68,7 +78,7 @@ public class AuthController {
 
         try {
             // 未認証会員として保存してメールを送り、この時点ではログイン状態を作らない。
-            verification.register(form);
+            verification.register(form, guestToken);
         } catch (MailException exception) {
             bindingResult.reject("mail", "認証メールを送信できませんでした。時間をおいてもう一度お試しください。登録は完了していません。");
             return "auth/signup";
@@ -79,4 +89,9 @@ public class AuthController {
         return "redirect:/verify-email";
     }
 
+    private String signupGuestToken(HttpServletRequest request) {
+        if (request.getUserPrincipal() != null) return null;
+        String token = GuestAccess.token(request);
+        return token != null && guests.isActive(token) ? token : null;
+    }
 }

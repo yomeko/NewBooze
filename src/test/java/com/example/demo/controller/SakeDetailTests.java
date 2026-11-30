@@ -3,7 +3,10 @@ package com.example.demo.controller;
 import com.example.demo.entity.User;
 import com.example.demo.repository.UserRepository;
 import com.example.demo.security.CustomUserDetails;
+import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestService;
 import com.example.demo.service.SakeInteractionService;
+import jakarta.servlet.http.Cookie;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,6 +66,7 @@ class SakeDetailTests {
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
     @Autowired SakeInteractionService interactions;
+    @Autowired GuestService guests;
     @Autowired com.example.demo.service.SakeCatalogService catalog;
     @Autowired jakarta.persistence.EntityManager entityManager;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -286,10 +290,10 @@ class SakeDetailTests {
         assertThat(interactions.isFavorite(owner.getUserId(), 1)).isFalse();
     }
 
-    @Test void guestActionsRequireLoginAndContinueOnTheSameSakeWithoutSaving() throws Exception {
+    @Test void anonymousFavoriteOpensGuestStartAndMemberActionsStillRequireLogin() throws Exception {
         var owner = account();
         mvc.perform(get("/sake/1")).andExpect(status().isOk())
-            .andExpect(content().string(containsString("href=\"/mypage/sake/1/favorite\"")))
+            .andExpect(content().string(containsString("href=\"/guest?next=sake&amp;sakeId=1\"")))
             .andExpect(content().string(containsString("href=\"/mypage/sake/1/review\"")));
 
         for (String action : java.util.List.of("favorite", "review")) {
@@ -303,6 +307,25 @@ class SakeDetailTests {
             .andExpect(content().string(containsString("id=\"review\"")));
         assertThat(interactions.isFavorite(owner.getUserId(), 1)).isFalse();
         assertThat(interactions.review(owner.getUserId(), 1)).isEmpty();
+    }
+
+    @Test void detailOnlyShowsTheCurrentGuestBrowsersSavedState() throws Exception {
+        String token = guests.start(null, false);
+        var guest = new Cookie(GuestAccess.COOKIE_NAME, token);
+        var other = new Cookie(GuestAccess.COOKIE_NAME, guests.start(null, false));
+        var member = account();
+
+        mvc.perform(post("/guest/sake/1/favorite").cookie(guest).with(csrf()).param("selected", "true"))
+            .andExpect(redirectedUrl("/sake/1#favorite"));
+        mvc.perform(get("/sake/1").cookie(guest)).andExpect(status().isOk())
+            .andExpect(content().string(containsString("気になる銘柄から外す")))
+            .andExpect(content().string(not(containsString(token))));
+        mvc.perform(get("/sake/1").cookie(other)).andExpect(status().isOk())
+            .andExpect(content().string(containsString("気になる銘柄に保存")))
+            .andExpect(content().string(not(containsString("気になる銘柄から外す"))));
+        mvc.perform(get("/sake/1").cookie(guest).with(user(member))).andExpect(status().isOk())
+            .andExpect(content().string(containsString("お気に入りに追加")))
+            .andExpect(content().string(not(containsString("気になる銘柄から外す"))));
     }
 
     @Test void favoriteAndReviewActionsRetainSearchNavigation() throws Exception {

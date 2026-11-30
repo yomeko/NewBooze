@@ -8,7 +8,10 @@ public final class AnalyticsRequestPolicy {
     private AnalyticsRequestPolicy() {}
 
     public static boolean isHumanNavigation(HttpServletRequest request) {
-        if (!"GET".equals(request.getMethod())) return false;
+        return "GET".equals(request.getMethod()) && isHumanAction(request);
+    }
+
+    public static boolean isHumanAction(HttpServletRequest request) {
         for (String header : new String[]{"Purpose", "Sec-Purpose", "X-Purpose", "X-Moz"}) {
             String purpose = request.getHeader(header);
             if (purpose != null && (purpose.toLowerCase(Locale.ROOT).contains("prefetch")

@@ -1,12 +1,23 @@
 package com.example.demo.service;
 
+import com.example.demo.entity.Sake;
+import com.example.demo.entity.SakeTag;
+import com.example.demo.entity.SakeTagId;
+import com.example.demo.entity.SakeType;
+import com.example.demo.entity.Tag;
 import com.example.demo.repository.SakeRepository;
 import com.example.demo.repository.SakeTagRepository;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 /**
@@ -15,8 +26,8 @@ import static org.mockito.Mockito.*;
  */
 class SakeCatalogServiceTests {
     private final SakeRepository repository = mock(SakeRepository.class);
-    private final SakeCatalogService service = new SakeCatalogService(
-            repository, mock(SakeTagRepository.class));
+    private final SakeTagRepository tags = mock(SakeTagRepository.class);
+    private final SakeCatalogService service = new SakeCatalogService(repository, tags);
 
     // 銘柄が0件なら空の一覧を返し、不要な詳細取得をしないことを確認する。
     @Test
@@ -88,5 +99,42 @@ class SakeCatalogServiceTests {
 
         org.assertj.core.api.Assertions.assertThat(result.pageNumber()).isZero();
         org.assertj.core.api.Assertions.assertThat(result.content()).isEmpty();
+    }
+
+    @Test
+    void ranksOnlyEligibleCandidatesBeforePaginationAndPreservesExplicitPriceSort() {
+        var candidates = LongStream.rangeClosed(1, 8).mapToObj(this::candidate).toList();
+        var ids = candidates.stream().map(Sake::getId).toList();
+        var flavor = new Tag(1L, "フルーティー", "香り");
+        var profile = new SearchRecommendationService.Profile(Map.of("フルーティー", 5), Map.of(), Map.of());
+        when(tags.findByIdSakeIdIn(ids))
+                .thenReturn(List.of(new SakeTag(new SakeTagId(8L, 1L), candidates.getLast(), flavor, (byte) 3)));
+        var all = Pageable.unpaged(Sort.by("id"));
+        when(repository.search("新潟", "山", "純米", 1500, 2999, "甘口", all))
+                .thenReturn(new PageImpl<>(candidates));
+
+        var first = service.search("新潟", "山", "純米", 1500, 2999, "甘口", "recommended", 0, profile);
+        assertThat(first.totalElements()).isEqualTo(8);
+        assertThat(first.content()).extracting(com.example.demo.model.Sake::id).containsExactly(8L, 1L, 2L, 3L, 4L, 5L);
+        assertThat(first.recommendationReasons()).containsOnlyKeys(8L);
+        var last = service.search("新潟", "山", "純米", 1500, 2999, "甘口", "recommended", 99, profile);
+        assertThat(last.pageNumber()).isEqualTo(1);
+        assertThat(last.content()).extracting(com.example.demo.model.Sake::id).containsExactly(6L, 7L);
+        assertThat(last.recommendationReasons()).isEmpty();
+
+        var price = PageRequest.of(0, 6, Sort.by("price", "id"));
+        when(repository.search("新潟", "山", "純米", 1500, 2999, "甘口", price))
+                .thenReturn(new PageImpl<>(candidates.subList(0, 6), price, 8));
+        var sorted = service.search("新潟", "山", "純米", 1500, 2999, "甘口", "priceAsc", 0, profile);
+        assertThat(sorted.content()).extracting(com.example.demo.model.Sake::id).containsExactly(1L, 2L, 3L, 4L, 5L, 6L);
+        assertThat(sorted.recommendationReasons()).isEmpty();
+    }
+
+    private Sake candidate(long id) {
+        var sake = new Sake();
+        sake.setId(id);
+        sake.setName("試験銘柄" + id);
+        sake.setSakeType(new SakeType(1L, "純米"));
+        return sake;
     }
 }

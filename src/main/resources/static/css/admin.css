@@ -133,3 +133,10 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-tag-expand > span { transition: none; }
 }
+.guest-funnel-scroll {
+  overflow-x: auto;
+}
+
+.guest-funnel-table {
+  min-width: 38rem;
+}

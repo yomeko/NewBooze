@@ -6,6 +6,7 @@ import com.example.demo.repository.SakeRepository;
 import com.example.demo.repository.SakeTagRepository;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +57,13 @@ public class SakeCatalogService {
     @Transactional(readOnly = true)
     public SakePageDto search(String keyword, String name, String type, Integer minPrice, Integer maxPrice,
                               String taste, String sortOrder, int requestedPage) {
+        return search(keyword, name, type, minPrice, maxPrice, taste, sortOrder, requestedPage, null);
+    }
+
+    @Transactional(readOnly = true)
+    public SakePageDto search(String keyword, String name, String type, Integer minPrice, Integer maxPrice,
+                              String taste, String sortOrder, int requestedPage,
+                              SearchRecommendationService.Profile profile) {
         String normalizedKeyword = emptyToNull(keyword);
         String normalizedName = emptyToNull(name);
         String normalizedType = emptyToNull(type);
@@ -68,6 +77,11 @@ public class SakeCatalogService {
                 normalizedTaste = normalizedKeyword;
                 normalizedKeyword = null;
             }
+        }
+        if ((sortOrder == null || sortOrder.equals("recommended")) && profile != null && profile.hasSignals()) {
+            var eligible = sakeRepository.search(normalizedKeyword, normalizedName, normalizedType,
+                    minPrice, maxPrice, normalizedTaste, Pageable.unpaged(CATALOG_ORDER)).getContent();
+            return rankEligible(eligible, profile, requestedPage);
         }
         // JPAの検索開始位置はintのため、URLのページ番号をそのまま件数倍すると上限を超える。
         int pageNumber = Math.clamp(requestedPage, 0, Integer.MAX_VALUE / PAGE_SIZE);
@@ -85,6 +99,30 @@ public class SakeCatalogService {
         return new SakePageDto(mapAll(page.getContent()), pageNumber,
                 Math.max(1, page.getTotalPages()), page.getTotalElements());
     }
+
+    private SakePageDto rankEligible(List<com.example.demo.entity.Sake> eligible,
+                                     SearchRecommendationService.Profile profile, int requestedPage) {
+        if (eligible.isEmpty()) return new SakePageDto(List.of(), 0, 1, 0);
+        var tags = tagsBySakeId(eligible.stream().map(com.example.demo.entity.Sake::getId).toList());
+        var ranked = eligible.stream()
+                .map(sake -> new RankedSake(sake, profile.match(tags.getOrDefault(sake.getId(), Map.of()))))
+                .sorted(Comparator.comparingDouble((RankedSake item) -> item.match().score()).reversed()
+                        .thenComparingLong(item -> item.sake().getId()))
+                .toList();
+        int totalPages = Math.ceilDiv(ranked.size(), PAGE_SIZE);
+        int page = Math.clamp(requestedPage, 0, totalPages - 1);
+        int start = page * PAGE_SIZE;
+        var content = new ArrayList<Sake>();
+        var reasons = new LinkedHashMap<Long, String>();
+        for (var item : ranked.subList(start, start + Math.min(PAGE_SIZE, ranked.size() - start))) {
+            long id = item.sake().getId();
+            content.add(toView(item.sake(), tags.getOrDefault(id, Map.of())));
+            if (!item.match().reason().isEmpty()) reasons.put(id, item.match().reason());
+        }
+        return new SakePageDto(content, page, totalPages, ranked.size(), reasons);
+    }
+
+    private record RankedSake(com.example.demo.entity.Sake sake, SearchRecommendationService.Match match) {}
 
     /**
      * 検索条件と並び順をDBへ渡し、指定されたページ分だけ取得する。

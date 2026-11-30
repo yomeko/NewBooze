@@ -62,6 +62,7 @@
         <form sec:authorize="isAuthenticated()" th:action="@{/logout}" method="post"><button type="submit" class="button">ログアウト</button></form>
       </div>
       <nav class="site-menu-links" aria-label="サイトメニュー">
+        <a sec:authorize="isAnonymous()" th:href="@{/guest}" th:attr="aria-current=${currentPage == 'guest'} ? 'page' : null"><span>このブラウザの記録</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/guide}"><span>購入から開封後までの初心者ガイド</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/posts}" th:attr="aria-current=${currentPage == 'posts'} ? 'page' : null"><span>飲酒投稿</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/brewery-map}" th:attr="aria-current=${currentPage == 'brewery-map'} ? 'page' : null"><span>酒蔵のマップ</span><span aria-hidden="true">›</span></a>

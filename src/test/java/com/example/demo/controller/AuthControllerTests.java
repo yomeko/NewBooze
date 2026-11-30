@@ -4,6 +4,8 @@ import com.example.demo.entity.User;
 import com.example.demo.repository.UserRepository;
 import com.example.demo.dto.SignupForm;
 import com.example.demo.service.EmailVerificationService;
+import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
@@ -38,6 +40,7 @@ class AuthControllerTests {
     private static final String TOKEN = "signup_" + "A".repeat(43);
     private final UserRepository users = mock(UserRepository.class);
     private final EmailVerificationService verification = mock(EmailVerificationService.class);
+    private final GuestService guests = mock(GuestService.class);
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private MockMvc mvc;
 
@@ -53,10 +56,11 @@ class AuthControllerTests {
         var views = new ThymeleafViewResolver();
         views.setTemplateEngine(engine);
         views.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        var confirmationService = new EmailVerificationService(users, encoder, mock(JavaMailSender.class),
+        when(guests.completeSignup(nullable(String.class), anyLong())).thenReturn(GuestService.SignupTransfer.NO_GUEST);
+        var confirmationService = new EmailVerificationService(users, guests, encoder, mock(JavaMailSender.class),
                 "sender@example.invalid", "https://example.invalid");
-        mvc = MockMvcBuilders.standaloneSetup(new AuthController(users, verification),
-                        new EmailVerificationController(confirmationService))
+        mvc = MockMvcBuilders.standaloneSetup(new AuthController(users, verification, guests),
+                        new EmailVerificationController(confirmationService, new GuestAccess("https://example.invalid")))
                 .setViewResolvers(views).build();
     }
 
@@ -76,7 +80,7 @@ class AuthControllerTests {
         var result = mvc.perform(post("/signup").param("email", "signup@example.com"))
                 .andExpect(redirectedUrl("/verify-email")).andReturn();
         var form = ArgumentCaptor.forClass(SignupForm.class);
-        verify(verification).register(form.capture());
+        verify(verification).register(form.capture(), isNull());
         assertThat(form.getValue().getEmail()).isEqualTo("signup@example.com");
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(result.getRequest().getSession(false)).isNull();
@@ -136,6 +140,7 @@ class AuthControllerTests {
                 .digest(TOKEN.getBytes(StandardCharsets.UTF_8)));
         String hash = "h" + digest.substring(1);
         var user = new User();
+        user.setId(1L);
         user.setEmailVerified(false);
         user.setEmailVerificationHash(hash);
         user.setEmailVerificationExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(1));

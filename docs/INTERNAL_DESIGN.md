@@ -1,8 +1,8 @@
 # 一升の出会い 内部設計書
 
-版数 第1.7版　更新日 2026年11月20日
+版数 第1.8版　更新日 2026年11月30日
 
-本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは22テーブルで、従来18テーブルにsake_page_detailsと人気・閲覧数集計用3テーブルを追加している。
+本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは29テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルを追加した。
 
 ## 1 文書の位置づけ
 
@@ -57,7 +57,7 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 
 ### 3.1 方針とテーブル一覧
 
-DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。SQLの22テーブルは、過去のDB設計書の18テーブルに詳細紹介と集計用3テーブルを加えたもの。テーブル数とJPA Entity数は一致せず、レビュー・詳細紹介・人気と閲覧数はJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
+DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。作成SQLの29テーブルのうち、レビュー・詳細紹介・集計・ゲストの保存・会員の検索タグなどはJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
 
 | テーブル | 主キー | 主な役割 |
 |---|---|---|
@@ -88,11 +88,11 @@ DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validate�
 
 sakeは任意のbreweriesと必須のsake_typesを参照する。sake_tagsとchoice_tagsが共通tagsを介して銘柄と回答を比較する。会員の診断はsessionsからanswersへ、嗜好はuser_preferencesへ保存する。レビューは星1〜5のCHECKと複合主キーを使う。同じ投稿への同じユーザーの通報は一意制約を持つ。
 
-sake_page_detailsはsakeと最大1対1で、sake_idはBIGINT UNSIGNEDの主キー・外部キー、detail_jsonはLONGTEXT NOT NULL。銘柄削除時はCASCADE。analytics_sake_clicksはsake、analytics_tag_clicksはsakeとtagsを参照し、親削除時はCASCADEとする。現在のsake_tagsへ外部キーを付けず、タグの付け替え後も計測時点の組み合わせを保持する。全DDLの外部キーは27本。カラム・索引・削除規則の詳細はDB_DESIGN.mdを参照する。
+sake_page_detailsはsakeと最大1対1で、sake_idはBIGINT UNSIGNEDの主キー・外部キー、detail_jsonはLONGTEXT NOT NULL。銘柄削除時はCASCADE。analytics_sake_clicksはsake、analytics_tag_clicksはsakeとtagsを参照し、親削除時はCASCADEとする。現在のsake_tagsへ外部キーを付けず、タグの付け替え後も計測時点の組み合わせを保持する。全DDLの外部キーは36本。カラム・索引・削除規則の詳細はDB_DESIGN.mdを参照する。
 
 ### 3.3 保存ルール
 
-匿名の診断はDBに保存しない。会員の診断ではセッションと回答を作成し、今回集計したタグの嗜好スコアを上書きする。今回登場しない過去のタグは残る。今回の推薦は保存済み嗜好ではなく、送信された回答を集計したMapを入力にする。保存方法は変更せず、診断前・結果・マイページで過去タグが残ることを説明する。匿名の結果には非保存と表示する。
+ブラウザ保存を選んだゲストの診断は、回答とタグ得点のスナップショットをDBに保存する。会員の診断ではセッションと回答を作成し、今回集計したタグの嗜好スコアを上書きする。今回登場しない過去のタグは残る。診断結果の推薦には送信された回答を集計したMapを使う。保存を開始していないゲストの結果はHTTPセッションで一時表示し、結果画面から保存を選べる。
 
 商品詳細はsake_page_detailsに保存されていれば優先する。なければsake-pages.json、その銘柄も未登録ならDBの基本情報で補完する。レビューは1人・1銘柄で更新し、公開平均・件数・一覧はpublished=1だけを対象とする。
 
@@ -293,6 +293,20 @@ SakeDiscoveryService.discoverはcatalog.allで登録済みの基本情報とタ�
 選んだ銘柄のベクトルをa、候補をbとする。タグ未登録・0・負の値を0に置き換え、全タグの二乗和で正規化して、cosine = Σ(a_t × b_t) / (√Σa_t² × √Σb_t²) を計算する。同じ銘柄IDは除き、正の共通タグがあり類似度が0より大きい候補だけを採用する。最大値を1件、同点はIDの小さい順で選ぶ。
 
 理由は正の共通タグのうち積の大きい順、同点はタグ名順で最大2件。画面では実際の味を保証する数値として表示しない。カタログ0件は登録準備中、候補なし・タグ不足・1件のみは比較準備中。商品詳細のsimilarIdsは従来の編集者指定で、ホームの計算とは独立する。
+
+### 7.4 ゲスト保存と検索の個人向け表示
+
+| 場所 | 入力と処理 |
+|---|---|
+| GET /guest、POST /guest/start | Cookieからゲストを照合。GETは記録の表示、POSTは期限付きCookieの発行と利用画面への移動。 |
+| POST /diagnosis/save-guest、GET /diagnosis/result | セッション内の未保存結果を一度保存できる。結果IDなしのGETでは有効なゲストの最新結果を読み込む。 |
+| POST /guest/diagnosis/favorite、POST /guest/sake/{id}/favorite | 有効なCookieの記録に銘柄を追加・解除。POSTとCSRF保護を適用する。 |
+| POST /signup、POST /verify-email | 認証待ち会員に開始元を関連付け、確認完了と同じトランザクションで一致したCookieの記録を引き継ぐ。 |
+| POST /search、GET /search | 明示したタグ検索の日付を更新してGETへ転送。検索条件で絞った後、おすすめ順だけ診断0.70、保存銘柄0.22、検索タグ0.08で並べてページ分けする。 |
+| 診断結果の好みカード | ブラウザでCanvasに描画しPNGに保存。日時・タグの説明・選択した銘柄・メモを含められる。 |
+| GET /admin/guest-funnel | ADMIN権限。日本時間の利用開始日で範囲を指定し、登録の各段階・引き継ぎと本登録率を表示する。 |
+
+Cookieに乱数、DBに照合用ハッシュを保持する。セッション内のゲスト結果も保存後は保存元のCookieと照合する。認証確定後はセッションを更新し、移行済みのCookieを無効にする。既存DBの差分、期限の処理、推薦計算、計測の運用は [GUEST_DISCOVERY.md](GUEST_DISCOVERY.md) を参照する。
 
 ## 8 設定と残課題
 

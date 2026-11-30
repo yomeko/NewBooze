@@ -1,9 +1,14 @@
 package com.example.demo.controller;
 
 import com.example.demo.service.EmailVerificationService;
+import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.dao.DataAccessException;
 import org.springframework.mail.MailException;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.TransactionException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,9 +19,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class EmailVerificationController {
     private final EmailVerificationService verification;
+    private final GuestAccess guestAccess;
 
-    public EmailVerificationController(EmailVerificationService verification) {
+    public EmailVerificationController(EmailVerificationService verification, GuestAccess guestAccess) {
         this.verification = verification;
+        this.guestAccess = guestAccess;
     }
 
     // メール検査ソフトがリンクを自動で開いても認証が完了しないよう、確認はPOSTで行う。
@@ -32,14 +39,27 @@ public class EmailVerificationController {
     @PostMapping("/verify-email")
     public String verify(@RequestParam String token, @RequestParam(defaultValue = "") String name,
             @RequestParam(defaultValue = "") String password, @RequestParam(defaultValue = "") String confirmPassword,
-            Model model, HttpServletResponse response) {
+            Model model, HttpServletRequest request, HttpServletResponse response) {
         preventStorage(response);
         try {
-            if (verification.verify(token, name, password, confirmPassword)) model.addAttribute("verified", true);
-            else model.addAttribute("error", "リンクが無効、期限切れ、または認証済みです。未認証の場合はメールを再送してください。");
+            String guestToken = request.getUserPrincipal() == null ? GuestAccess.token(request) : null;
+            var outcome = verification.verify(token, name, password, confirmPassword, guestToken);
+            if (outcome.verified()) {
+                if (request.getSession(false) != null) request.changeSessionId();
+                var transfer = outcome.guestTransfer();
+                if (transfer.consumedCookie()) guestAccess.writeCookie(request, response, null);
+                model.addAttribute("verified", true);
+                model.addAttribute("guestTransferred", transfer == GuestService.SignupTransfer.TRANSFERRED);
+                model.addAttribute("guestKept", transfer == GuestService.SignupTransfer.KEPT_IN_ORIGINAL_BROWSER);
+            } else {
+                model.addAttribute("error", "リンクが無効、期限切れ、または認証済みです。未認証の場合はメールを再送してください。");
+            }
         } catch (IllegalArgumentException exception) {
             showConfirmation(model, token, name.length() <= 50 ? name : "");
             model.addAttribute("error", exception.getMessage());
+        } catch (DataAccessException | TransactionException exception) {
+            showConfirmation(model, token, name.length() <= 50 ? name : "");
+            model.addAttribute("error", "登録を完了できませんでした。時間をおいて、同じリンクからもう一度お試しください。");
         }
         return "auth/verify-email";
     }

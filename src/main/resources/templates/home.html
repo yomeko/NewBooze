@@ -22,11 +22,12 @@
   <section class="hero">
     <div class="hero-copy">
       <h1><span class="hero-phrase">日本酒を</span><span class="hero-phrase">知らなくても、</span><br><span class="hero-phrase"><em>好きな一本</em>に</span><span class="hero-phrase">出会える</span></h1>
-      <p>専門用語はいりません。気分や口当たりなど、4つの簡単な質問から<br>あなたの好みに合いそうな日本酒をご案内します。</p>
+      <p>気分や口当たりなどの簡単な質問から<br>あなたの好みに合いそうな日本酒をご案内します。</p>
     </div>
     <div class="actions">
       <a class="button primary" th:href="@{/diagnosis}">日本酒診断を始める</a>
       <a class="button" th:href="@{/search}">日本酒をさがす</a>
+      <a class="button" sec:authorize="isAnonymous()" th:href="@{/guest(next='diagnosis')}">登録せずに記録を残す</a>
     </div>
     <p class="hero-note">登録・ログインなしですぐに診断できます</p>
   </section>
