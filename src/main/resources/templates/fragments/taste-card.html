@@ -1,0 +1,48 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="tasteCard(date, tendencies, favorites)"
+         class="taste-card" id="taste-card" aria-labelledby="taste-card-heading" data-taste-card>
+  <h2 id="taste-card-heading">好みを持ち帰る</h2>
+  <p>診断で見つけた特徴を画像にまとめます。お店で相談したいときや、次に選ぶときに見返せます。</p>
+  <div class="taste-card-layout">
+    <div class="taste-card-controls" data-card-controls hidden>
+      <fieldset class="taste-card-choices" th:unless="${#lists.isEmpty(favorites)}">
+        <legend>載せたい銘柄（3件まで）</legend>
+        <label th:each="name : ${favorites}">
+          <input type="checkbox" data-card-choice th:value="${name}">
+          <span th:text="${name}">銘柄名</span>
+        </label>
+      </fieldset>
+      <p class="muted" th:if="${#lists.isEmpty(favorites)}">気になる銘柄を保存すると、カードに載せる銘柄を選べます。</p>
+      <label for="taste-card-note">メモ（任意）</label>
+      <textarea id="taste-card-note" data-card-note rows="3" maxlength="160" autocomplete="off"
+                aria-describedby="taste-card-note-help"></textarea>
+      <p id="taste-card-note-help" class="muted">160文字まで。メモはこの画像にだけ残ります。</p>
+      <button class="button primary" type="button" data-card-download>画像を保存（PNG）</button>
+      <p class="taste-card-status" role="status" data-card-status></p>
+    </div>
+    <noscript><p>画像を保存するには、ブラウザでJavaScriptを有効にしてください。</p></noscript>
+    <article class="taste-card-preview" aria-label="画像プレビュー">
+      <p class="taste-card-brand" data-card-brand>一升の出会い</p>
+      <h3 data-card-title>日本酒の好みカード</h3>
+      <p data-card-date th:text="|診断日 ${date}|">診断日</p>
+      <div class="taste-card-rule">
+        <h4 data-card-trend-title>好みに合いそうな特徴</h4>
+        <p class="taste-card-basis" data-card-basis>診断の回答から見つけた、今の好みの目安です。</p>
+        <dl class="taste-card-terms" th:unless="${#lists.isEmpty(tendencies)}">
+          <div data-card-term th:each="tag, state : ${tendencies}" th:if="${state.count <= 3}">
+            <dt th:text="${tag.name}">甘口</dt>
+            <dd th:text="${T(com.example.demo.dto.TastePresentation).termDescription(tag.name)}"></dd>
+          </div>
+        </dl>
+        <p data-card-empty th:if="${#lists.isEmpty(tendencies)}">回答から特徴を絞り込めませんでした。</p>
+      </div>
+      <div class="taste-card-rule" data-card-preview-favorites hidden>
+        <h4 data-card-favorite-title>自分で選んだ気になる銘柄</h4>
+        <ul data-card-preview-list></ul>
+      </div>
+      <div class="taste-card-rule" data-card-preview-note hidden>
+        <h4 data-card-note-title>メモ</h4>
+        <p data-card-preview-text></p>
+      </div>
+    </article>
+  </div>
+</section>

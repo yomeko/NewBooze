@@ -5,10 +5,12 @@ import com.example.demo.entity.SakeType;
 import com.example.demo.model.SakePage;
 import com.example.demo.repository.SakeRepository;
 import com.example.demo.repository.SakeTagRepository;
+import com.example.demo.service.GuestService;
 import com.example.demo.service.ProductImagePublicationService;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeInteractionService;
 import com.example.demo.service.SakePageService;
+import com.example.demo.service.SearchRecommendationService;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -71,7 +73,8 @@ class ProductImageRenderingTests {
         var views = new ThymeleafViewResolver();
         views.setTemplateEngine(engine);
         views.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        mvc = MockMvcBuilders.standaloneSetup(new SakeSearchController(catalog, pages, interactions))
+        mvc = MockMvcBuilders.standaloneSetup(new SakeSearchController(catalog, pages, interactions,
+                        mock(GuestService.class), mock(SearchRecommendationService.class)))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setViewResolvers(views).build();
     }

@@ -5,14 +5,20 @@ import com.example.demo.entity.User;
 import com.example.demo.repository.UserRepository;
 import com.example.demo.security.CustomUserDetails;
 import com.example.demo.service.EmailVerificationService;
+import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestService;
 import com.example.demo.service.PasswordResetService;
+import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
@@ -23,9 +29,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -38,6 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
@@ -71,12 +80,15 @@ class EmailVerificationIntegrationTests {
     @Autowired private MockMvc mvc;
     @Autowired private UserRepository users;
     @Autowired private EmailVerificationService verification;
+    @Autowired private GuestService guests;
+    @Autowired private JdbcTemplate jdbc;
     @Autowired private PasswordResetService passwordResets;
     @Autowired private PasswordEncoder encoder;
     @Autowired private PlatformTransactionManager transactionManager;
     @MockitoBean private JavaMailSender mail;
 
     private final List<String> testEmails = new ArrayList<>();
+    private final List<String> testGuestHashes = new ArrayList<>();
     private String requestIp;
 
     @BeforeEach
@@ -89,6 +101,9 @@ class EmailVerificationIntegrationTests {
     @AfterEach
     void deleteOnlyUsersCreatedByThisTest() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            for (String hash : testGuestHashes) {
+                jdbc.update("DELETE FROM guest_sessions WHERE token_hash = ?", hash);
+            }
             for (String email : testEmails) {
                 users.findByEmail(email).ifPresent(users::delete);
             }
@@ -98,15 +113,189 @@ class EmailVerificationIntegrationTests {
     }
 
     @Test
-    void failedRegistrationMailRollsBackTheInsertedUser() {
+    void sameBrowserSignupCopiesDiagnosticsAndFavoritesOnlyAfterConfirmation() throws Exception {
+        Cookie browser = newGuestBrowser();
+        Cookie otherBrowser = newGuestBrowser();
+        long sakeId = firstCatalogSakeId();
+        long choice = jdbc.queryForObject("SELECT MIN(id) FROM diagnosis_choices", Long.class);
+        var tags = jdbc.queryForList("SELECT name FROM tags ORDER BY id LIMIT 2", String.class);
+        LocalDateTime firstDate = LocalDateTime.now(ZoneId.of("Asia/Tokyo")).withNano(0).minusDays(2);
+        LocalDateTime secondDate = firstDate.plusDays(1);
+        String access = browser.getValue();
+        assertThat(guests.saveDiagnosis(access, List.of(choice), Map.of(tags.get(0), 5, tags.get(1), 2), firstDate))
+                .isTrue();
+        assertThat(guests.saveDiagnosis(access, List.of(choice), Map.of(tags.getFirst(), 8), secondDate)).isTrue();
+        assertThat(guests.latestDiagnosis(access)).get().satisfies(result -> {
+            assertThat(result.takenAt()).isEqualTo(secondDate);
+            assertThat(result.choices()).containsExactly(choice);
+            assertThat(result.preferences()).isEqualTo(Map.of(tags.getFirst(), 8));
+        });
+        assertThat(guests.setFavorite(access, sakeId, true)).isTrue();
+        assertThat(guests.setFavorite(access, sakeId, true)).isTrue();
+        assertThat(guests.favorites(otherBrowser.getValue())).isEmpty();
+
         String email = newEmail();
+        mvc.perform(post("/signup").with(client()).with(csrf()).param("email", email).cookie(browser))
+                .andExpect(redirectedUrl("/verify-email")).andExpect(unauthenticated());
+        long userId = readUser(email).getId();
+        assertThat(memberRecordCount("diagnosis_sessions", userId)).isZero();
+        assertThat(memberRecordCount("favorites", userId)).isZero();
+
+        String token = sentToken();
+        var session = new MockHttpSession();
+        String previousSession = session.getId();
+        mvc.perform(completeRegistration(token).cookie(browser).session(session))
+                .andExpect(model().attribute("verified", true)).andExpect(model().attribute("guestTransferred", true))
+                .andExpect(header().string("Set-Cookie", containsString(GuestAccess.COOKIE_NAME + "=;")))
+                .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")))
+                .andExpect(unauthenticated());
+        assertThat(session.getId()).isNotEqualTo(previousSession);
+        assertThat(guests.isActive(access)).isFalse();
+        assertThat(guests.setFavorite(access, sakeId, true)).isFalse();
+        assertThat(guests.isActive(otherBrowser.getValue())).isTrue();
+        assertThat(jdbc.query("""
+                SELECT taken_at FROM diagnosis_sessions WHERE user_id = ? ORDER BY taken_at
+                """, (row, index) -> row.getObject(1, LocalDateTime.class), userId))
+                .containsExactly(firstDate, secondDate);
+        assertThat(jdbc.queryForList("""
+                SELECT answer.choice_id FROM diagnosis_answers answer JOIN diagnosis_sessions diagnosis
+                ON diagnosis.id = answer.session_id WHERE diagnosis.user_id = ?
+                """, Long.class, userId)).containsExactly(choice, choice);
+        assertThat(jdbc.queryForList("""
+                SELECT score FROM user_preferences p JOIN tags t ON t.id = p.tag_id
+                WHERE user_id = ? ORDER BY t.id
+                """, Integer.class, userId)).containsExactly(8, 2);
+        assertThat(memberRecordCount("favorites", userId)).isEqualTo(1);
+        assertThat(memberRecordCount("sake_reviews", userId)).isZero();
+        assertThat(memberRecordCount("drink_posts", userId)).isZero();
+
+        mvc.perform(completeRegistration(token).cookie(browser)).andExpect(model().attributeExists("error"));
+        assertThat(memberRecordCount("diagnosis_sessions", userId)).isEqualTo(2);
+        assertThat(memberRecordCount("favorites", userId)).isEqualTo(1);
+    }
+
+    @Test
+    void confirmationInAnotherGuestBrowserLeavesBothGuestRecordsInTheirOwnBrowser() throws Exception {
+        Cookie original = newGuestBrowser();
+        Cookie other = newGuestBrowser();
+        long sakeId = firstCatalogSakeId();
+        assertThat(guests.setFavorite(original.getValue(), sakeId, true)).isTrue();
+        String email = newEmail();
+        mvc.perform(post("/signup").with(client()).with(csrf()).param("email", email).cookie(original))
+                .andExpect(redirectedUrl("/verify-email"));
+
+        mvc.perform(completeRegistration(sentToken()).cookie(other))
+                .andExpect(model().attribute("verified", true))
+                .andExpect(model().attribute("guestKept", true))
+                .andExpect(header().doesNotExist("Set-Cookie")).andExpect(unauthenticated());
+
+        User member = readUser(email);
+        assertThat(member.isEmailVerified()).isTrue();
+        assertThat(memberRecordCount("favorites", member.getId())).isZero();
+        assertThat(guests.favorites(original.getValue())).containsExactly(sakeId);
+        assertThat(guests.isActive(other.getValue())).isTrue();
+        assertThat(guests.favorites(other.getValue())).isEmpty();
+    }
+
+    @Test
+    void transferFailureRollsBackConfirmationAndEarlierCopiesInTheSameTransaction() throws Exception {
+        Cookie browser = newGuestBrowser();
+        String access = browser.getValue();
+        long choice = jdbc.queryForObject("SELECT MIN(id) FROM diagnosis_choices", Long.class);
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Tokyo")).withNano(0);
+        assertThat(guests.saveDiagnosis(access, List.of(choice), Map.of(), now.minusDays(1))).isTrue();
+        // テスト行に存在しない選択肢を登録し、2件目のコピーでDBトランザクションを失敗させる。
+        assertThat(guests.saveDiagnosis(access, List.of(Long.MAX_VALUE), Map.of(), now)).isTrue();
+        String email = newEmail();
+        verification.register(signup(email), access);
+
+        String token = sentToken();
+        User pending = readUser(email);
+        mvc.perform(completeRegistration(token).cookie(browser))
+                .andExpect(model().attributeExists("error")).andExpect(model().attributeDoesNotExist("verified"));
+        assertThat(readUser(email).isEmailVerified()).isFalse();
+        assertThat(readUser(email).getEmailVerificationHash()).isEqualTo(pending.getEmailVerificationHash());
+        assertThat(guests.isActive(access)).isTrue();
+        assertThat(memberRecordCount("diagnosis_sessions", pending.getId())).isZero();
+
+        jdbc.update("""
+                DELETE d FROM guest_diagnoses d JOIN guest_sessions g ON g.id = d.guest_id
+                WHERE g.token_hash = ? AND d.taken_at = ?
+                """, GuestAccess.fingerprint(access), now);
+        mvc.perform(completeRegistration(token).cookie(browser))
+                .andExpect(model().attribute("verified", true)).andExpect(model().attribute("guestTransferred", true));
+        assertThat(memberRecordCount("diagnosis_sessions", pending.getId())).isEqualTo(1);
+        assertThat(guests.isActive(access)).isFalse();
+    }
+
+    @Test
+    void qualifyingTagSearchCountsOnceAndVerifiedSignupRetainsDailyTotalsAfterGuestRemoval() {
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            LocalDate today = LocalDate.now(ZoneId.of("Asia/Tokyo"));
+            var before = cohortFor(today);
+            String access = newGuestBrowser().getValue();
+            // このロールバックされる行だけを集計対象にする。
+            jdbc.update("UPDATE guest_sessions SET measurable = TRUE WHERE token_hash = ?",
+                    GuestAccess.fingerprint(access));
+            guests.markOffer(access);
+            assertThat(cohortFor(today)).isEqualTo(before);
+            assertThat(guests.recordSearch(access, List.of(Long.MAX_VALUE))).isFalse();
+            assertThat(cohortFor(today)).isEqualTo(before);
+
+            long tagId = jdbc.queryForObject("SELECT MIN(id) FROM tags", Long.class);
+            assertThat(guests.recordSearch(access, List.of(tagId))).isTrue();
+            assertThat(guests.recordSearch(access, List.of(tagId, tagId))).isTrue();
+            assertThat(guests.searchSignals(access).recentTags()).isEqualTo(Map.of(tagId, today));
+            assertThat(cohortFor(today)).isEqualTo(new GuestService.FunnelDay(today, before.started() + 1,
+                    before.offerShown() + 1, before.signupStarted(), before.registered(), before.transferred()));
+
+            String email = newEmail();
+            verification.register(signup(email), access);
+            assertThat(cohortFor(today).signupStarted()).isEqualTo(before.signupStarted() + 1);
+            assertThat(cohortFor(today).registered()).isEqualTo(before.registered());
+            assertThat(verification.verify(sentToken(), "集計テスト", PASSWORD, PASSWORD, access).guestTransfer())
+                    .isEqualTo(GuestService.SignupTransfer.CONSUMED_EMPTY);
+            assertThat(guests.isActive(access)).isFalse();
+            assertThat(cohortFor(today)).isEqualTo(new GuestService.FunnelDay(today, before.started() + 1,
+                    before.offerShown() + 1, before.signupStarted() + 1, before.registered() + 1, before.transferred()));
+        });
+    }
+
+    @Test
+    void anExpiredTokenCannotReadOrChangeSavedFavorites() {
+        String token = newGuestBrowser().getValue();
+        long sakeId = firstCatalogSakeId();
+        assertThat(guests.setFavorite(token, sakeId, true)).isTrue();
+
+        jdbc.update("UPDATE guest_sessions SET expires_at = ? WHERE token_hash = ?",
+                LocalDateTime.now(ZoneId.of("Asia/Tokyo")).minusSeconds(1), GuestAccess.fingerprint(token));
+        assertThat(guests.isActive(token)).isFalse();
+        assertThat(guests.favorites(token)).isEmpty();
+        assertThat(guests.setFavorite(token, sakeId, false)).isFalse();
+
+        String replacement = guests.start(token, false);
+        testGuestHashes.add(GuestAccess.fingerprint(replacement));
+        assertThat(replacement).isNotEqualTo(token);
+        assertThat(guests.isActive(replacement)).isTrue();
+        assertThat(guests.favorites(replacement)).isEmpty();
+    }
+
+    @Test
+    void failedRegistrationMailRollsBackTheInsertedUserAndPendingGuestLink() {
+        String email = newEmail();
+        String access = newGuestBrowser().getValue();
         doThrow(new MailSendException("simulated SMTP failure"))
                 .when(mail).send(any(SimpleMailMessage.class));
 
-        assertThatThrownBy(() -> verification.register(signup(email)))
+        assertThatThrownBy(() -> verification.register(signup(email), access))
                 .isInstanceOf(MailSendException.class);
 
         assertThat(users.findByEmail(email)).isEmpty();
+        assertThat(guests.isActive(access)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT signup_started FROM guest_sessions WHERE token_hash = ?",
+                Boolean.class, GuestAccess.fingerprint(access))).isFalse();
     }
 
     @Test
@@ -447,6 +636,25 @@ class EmailVerificationIntegrationTests {
 
     private RequestPostProcessor client() {
         return request -> { request.setRemoteAddr(requestIp); return request; };
+    }
+
+    private Cookie newGuestBrowser() {
+        String token = guests.start(null, false);
+        testGuestHashes.add(GuestAccess.fingerprint(token));
+        return new Cookie(GuestAccess.COOKIE_NAME, token);
+    }
+
+    private long firstCatalogSakeId() {
+        return jdbc.queryForObject("SELECT MIN(id) FROM sake", Long.class);
+    }
+
+    private int memberRecordCount(String table, long userId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE user_id = ?", Integer.class, userId);
+    }
+
+    private GuestService.FunnelDay cohortFor(LocalDate day) {
+        return guests.funnel().stream().filter(cohort -> cohort.startedOn().equals(day)).findFirst()
+                .orElse(new GuestService.FunnelDay(day, 0, 0, 0, 0, 0));
     }
 
     private String newEmail() {

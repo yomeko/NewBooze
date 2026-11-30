@@ -3,9 +3,13 @@ package com.example.demo.controller;
 import com.example.demo.dto.SakePageDto;
 import com.example.demo.model.Sake;
 import com.example.demo.model.SakePage;
+import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestService;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeInteractionService;
 import com.example.demo.service.SakePageService;
+import com.example.demo.service.SearchRecommendationService;
+import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +35,7 @@ import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** DBなしで実際の検索フォームを描画し、再送信とページ送りの条件保持を確認する。 */
@@ -38,6 +43,9 @@ class SakeSearchRenderingTests {
     private final SakeCatalogService catalog = mock(SakeCatalogService.class);
     private final SakePageService pages = mock(SakePageService.class);
     private final SakeInteractionService interactions = mock(SakeInteractionService.class);
+    private final GuestService guests = mock(GuestService.class);
+    private final SearchRecommendationService recommendations = mock(SearchRecommendationService.class);
+    private final Cookie guestCookie = new Cookie(GuestAccess.COOKIE_NAME, "g".repeat(43));
     private MockMvc mvc;
 
     @BeforeEach void setup() {
@@ -52,7 +60,8 @@ class SakeSearchRenderingTests {
         var views = new ThymeleafViewResolver();
         views.setTemplateEngine(engine);
         views.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        mvc = MockMvcBuilders.standaloneSetup(new SakeSearchController(catalog, pages, interactions))
+        mvc = MockMvcBuilders.standaloneSetup(new SakeSearchController(catalog, pages, interactions,
+                        guests, recommendations))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setViewResolvers(views).build();
         when(catalog.types()).thenReturn(List.of("純米"));
@@ -69,7 +78,7 @@ class SakeSearchRenderingTests {
                 .andExpect(status().isOk()).andExpect(model().attribute("keyword", "新潟"))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(initial).contains("<label for=\"search-keyword\">キーワード</label>",
-                "value=\"新潟\"", "すべての条件を解除");
+                "value=\"新潟\"", "すべての条件を解除", "method=\"get\"", "登録せずに試す");
 
         var sortRequest = formValues(initial);
         sortRequest.set("sort", "priceAsc");
@@ -85,6 +94,49 @@ class SakeSearchRenderingTests {
                 .andExpect(model().attribute("selectedPriceRange", "1500-2999"));
         verify(catalog).search("新潟", "", "", null, null, "", "priceAsc", 0);
         verify(catalog).search("新潟", "", "", 1500, 2999, "", "priceAsc", 0);
+    }
+
+    @Test void recordsOnlyExplicitKnownTasteSubmissionsFromTheIdentifiedBrowser() throws Exception {
+        mvc.perform(post("/search").cookie(guestCookie).param("taste", "辛口")
+                        .param("priceRange", "1500-2999").param("sort", "priceAsc").param("page", "3")
+                        .param("returnTo", "https://example.invalid/"))
+                .andExpect(status().isSeeOther())
+                .andExpect(redirectedUrl("/search?taste=%E8%BE%9B%E5%8F%A3&priceRange=1500-2999&sort=priceAsc"));
+        verify(recommendations).recordSearch(null, guestCookie.getValue(), "辛口");
+        clearInvocations(recommendations);
+
+        when(catalog.search("", "", "", null, null, "甘口", "recommended", 1))
+                .thenReturn(new SakePageDto(List.of(), 1, 2, 8));
+        mvc.perform(get("/search").cookie(guestCookie).param("taste", "甘口").param("page", "1"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/search").param("taste", "甘口")).andExpect(status().isSeeOther());
+        mvc.perform(post("/search").cookie(guestCookie).param("taste", "未知")).andExpect(status().isSeeOther());
+        mvc.perform(post("/search").cookie(guestCookie).param("keyword", "甘口の話")).andExpect(status().isSeeOther());
+        mvc.perform(post("/search").cookie(guestCookie).param("taste", "甘口")
+                .header("User-Agent", "ExampleBot")).andExpect(status().isSeeOther());
+        verifyNoInteractions(recommendations);
+    }
+
+    @Test void rendersEachActualMatchingReasonOnlyOnThePersonalizedResults() throws Exception {
+        var sake = new Sake(1, "検証用", "", "", "純米", "新潟県", 15, 1800,
+                "", null, Map.of("辛口", 2), null, 0);
+        var profile = mock(SearchRecommendationService.Profile.class);
+        when(guests.isActive(guestCookie.getValue())).thenReturn(true);
+        when(recommendations.profile(null, guestCookie.getValue())).thenReturn(profile);
+        when(catalog.search("", "", "", null, null, "", "recommended", 0, profile))
+                .thenReturn(new SakePageDto(List.of(sake), 0, 1, 1, Map.of(1L, "最近検索した「辛口」が重なります。")));
+        when(catalog.search("", "", "", null, null, "", "priceAsc", 0))
+                .thenReturn(new SakePageDto(List.of(sake), 0, 1, 1));
+
+        String personalized = mvc.perform(get("/search").cookie(guestCookie))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(personalized).contains("最近検索した「辛口」が重なります。", "method=\"post\"")
+                .doesNotContain("登録せずに試す");
+
+        String sorted = mvc.perform(get("/search").cookie(guestCookie).param("sort", "priceAsc"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(sorted).doesNotContain("おすすめした理由");
+        verify(recommendations, times(1)).profile(null, guestCookie.getValue());
     }
 
     @Test void paginationKeepsEveryConditionAndMarksCurrentPage() throws Exception {
@@ -204,7 +256,7 @@ class SakeSearchRenderingTests {
                 .matcher(html).results().map(match -> match.group()).findFirst();
     }
 
-    /** ブラウザのGET送信と同じく、実際に描画されたinputと選択中のoptionを集める。 */
+    /** ブラウザと同じく、実際に描画されたinputと選択中のoptionを集める。 */
     private MultiValueMap<String, String> formValues(String html) {
         String form = Pattern.compile("<form class=\"search-form\".*?</form>", Pattern.DOTALL)
                 .matcher(html).results().findFirst().orElseThrow().group();

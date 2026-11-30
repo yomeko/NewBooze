@@ -1,16 +1,25 @@
 package com.example.demo.controller;
 
 import com.example.demo.dto.TastePresentation;
+import com.example.demo.model.Sake;
 import com.example.demo.security.CustomUserDetails;
+import com.example.demo.service.AnalyticsRequestPolicy;
 import com.example.demo.service.DiagnosisService;
+import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestService;
+import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeInteractionService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
@@ -27,7 +36,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 /**
  * 好み診断の質問画面、結果画面、本人の診断履歴を担当する。
  * 質問の回答をDiagnosisServiceへ渡し、好みの特徴とおすすめ銘柄をHTMLへ渡す。
- * 誰でも診断できるが、回答と点数をデータベースへ保存するのはログイン中だけ。
+ * 会員とブラウザ保存を選んだゲストの回答を保存する。
  */
 @Controller
 public class DiagnosisController {
@@ -35,23 +44,32 @@ public class DiagnosisController {
     private static final int HISTORY_PAGE_SIZE = 10;
     private static final int MAX_RECENT_RESULTS = 8;
     private static final String RESULTS_SESSION_ATTRIBUTE = "diagnosisResults";
+    private static final ZoneId SITE_ZONE = ZoneId.of("Asia/Tokyo");
     private final DiagnosisService diagnosisService;
     private final SakeInteractionService interactions;
+    private final GuestService guests;
+    private final GuestAccess guestAccess;
+    private final SakeCatalogService catalog;
 
-    public DiagnosisController(DiagnosisService diagnosisService, SakeInteractionService interactions) {
+    public DiagnosisController(DiagnosisService diagnosisService, SakeInteractionService interactions,
+                               GuestService guests, GuestAccess guestAccess, SakeCatalogService catalog) {
         this.diagnosisService = diagnosisService;
         this.interactions = interactions;
+        this.guests = guests;
+        this.guestAccess = guestAccess;
+        this.catalog = catalog;
     }
 
     /**
      * 質問文と選択肢の一覧を準備し、diagnosis.htmlへ渡す。
      */
     @GetMapping("/diagnosis")
-    public String diagnosis(Model model) {
+    public String diagnosis(@AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request, Model model) {
         var questions = diagnosisService.questions();
         model.addAttribute("questions", questions);
         model.addAttribute("questionCount", questions.stream().filter(q -> q.conditionChoiceId() == null).count()
                 + (questions.stream().anyMatch(q -> q.conditionChoiceId() != null) ? 2 : 0));
+        model.addAttribute("guestActive", principal == null && guests.isActive(GuestAccess.token(request)));
         return "diagnosis";
     }
 
@@ -85,14 +103,18 @@ public class DiagnosisController {
                          Model model, RedirectAttributes redirect) {
         if (!diagnosisService.validAnswers(choices)) {
             model.addAttribute("diagnosisError", "回答を確認できませんでした。最初から診断してください。");
-            return diagnosis(model);
+            return diagnosis(principal, request, model);
         }
         Long loginUserId = principal != null ? principal.getUserId() : null;
         Map<String, Integer> preferences = diagnosisService.aggregateAndPersist(choices, loginUserId);
 
         if (preferences.isEmpty()) return "redirect:/diagnosis";
 
-        var result = new DiagnosisResult(loginUserId, Map.copyOf(preferences),
+        var now = LocalDateTime.now(SITE_ZONE);
+        String token = principal == null ? GuestAccess.token(request) : null;
+        String guestMarker = token != null && guests.saveDiagnosis(token, choices, preferences, now)
+                ? GuestAccess.fingerprint(token) : null;
+        var result = new DiagnosisResult(loginUserId, guestMarker, now, List.copyOf(choices), Map.copyOf(preferences),
                 List.copyOf(diagnosisService.answerSummaries(choices)));
         redirect.addAttribute("resultId", recentResults(request, true).remember(result));
         return "redirect:/diagnosis/result";
@@ -103,8 +125,17 @@ public class DiagnosisController {
                          @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request,
                          Model model, RedirectAttributes redirect) {
         Long loginUserId = principal != null ? principal.getUserId() : null;
-        DiagnosisResult result = findResult(request, resultId, loginUserId);
-        if (result == null) return resultUnavailable(redirect);
+        String token = principal == null ? GuestAccess.token(request) : null;
+        boolean guestActive = guests.isActive(token);
+        DiagnosisResult result;
+        if (resultId == null && guestActive) {
+            result = guests.latestDiagnosis(token).map(snapshot -> new DiagnosisResult(null, GuestAccess.fingerprint(token),
+                    snapshot.takenAt(), snapshot.choices(), snapshot.preferences(),
+                    diagnosisService.answerSummaries(snapshot.choices()))).orElse(null);
+        } else {
+            result = findResult(request, resultId, loginUserId);
+        }
+        if (result == null || (result.guestMarker() != null && !guestActive)) return resultUnavailable(redirect);
 
         var preferences = result.preferences();
         var recommendations = diagnosisService.recommend(preferences);
@@ -114,10 +145,58 @@ public class DiagnosisController {
         model.addAttribute("answers", result.answers());
         model.addAttribute("recommendations", recommendations);
         model.addAttribute("saved", loginUserId != null);
+        model.addAttribute("guestActive", guestActive);
+        model.addAttribute("guestSaved", guestActive && result.guestMarker() != null);
+        model.addAttribute("retentionDays", GuestAccess.RETENTION_DAYS);
         model.addAttribute("resultId", resultId);
-        model.addAttribute("favoriteSakeIds", loginUserId == null ? Set.of() : interactions.favoriteSakeIds(loginUserId,
+        var guestFavorites = guestActive ? guests.favorites(token) : Set.<Long>of();
+        model.addAttribute("favoriteSakeIds", loginUserId == null ? guestFavorites : interactions.favoriteSakeIds(loginUserId,
                 recommendations.stream().map(item -> item.sake().id()).toList()));
+        model.addAttribute("tasteCardDate", result.takenAt().toLocalDate());
+        model.addAttribute("tasteCardFavorites", loginUserId != null ? interactions.recentFavoriteNames(loginUserId)
+                : guestFavorites.stream().limit(12).map(catalog::findById).flatMap(Optional::stream)
+                        .map(Sake::name).toList());
         return "diagnosis-result";
+    }
+
+    @PostMapping("/diagnosis/save-guest")
+    public String saveGuest(@RequestParam String resultId, @AuthenticationPrincipal CustomUserDetails principal,
+                            HttpServletRequest request, HttpServletResponse response, RedirectAttributes redirect) {
+        var results = recentResults(request, false);
+        if (principal != null || results == null) return resultUnavailable(redirect);
+        synchronized (results) {
+            DiagnosisResult result = findResult(request, resultId, null);
+            if (result == null) return resultUnavailable(redirect);
+            if (result.guestMarker() == null) {
+                String existing = GuestAccess.token(request);
+                String token = guests.start(existing, AnalyticsRequestPolicy.isHumanAction(request));
+                if (!guests.saveDiagnosis(token, result.choices(), result.preferences(), result.takenAt())) {
+                    redirect.addFlashAttribute("guestError", "診断結果を保存できませんでした。もう一度お試しください。");
+                } else {
+                    results.replace(resultId, result.withGuest(GuestAccess.fingerprint(token)));
+                    if (!Objects.equals(existing, token)) guestAccess.writeCookie(request, response, token);
+                }
+            }
+        }
+        redirect.addAttribute("resultId", resultId);
+        return "redirect:/diagnosis/result";
+    }
+
+    @PostMapping("/guest/diagnosis/favorite")
+    public String guestFavorite(@RequestParam(required = false) String resultId, @RequestParam long sakeId,
+                                @RequestParam boolean selected, @AuthenticationPrincipal CustomUserDetails principal,
+                                HttpServletRequest request, RedirectAttributes redirect) {
+        if (principal != null) return "redirect:/diagnosis";
+        String token = GuestAccess.token(request);
+        if (resultId != null) {
+            if (findResult(request, resultId, null) == null) return resultUnavailable(redirect);
+            redirect.addAttribute("resultId", resultId);
+        }
+        if (catalog.findById(sakeId).isEmpty() || !guests.setFavorite(token, sakeId, selected)) {
+            redirect.addFlashAttribute("favoriteError", "銘柄やブラウザの保存情報を確認できませんでした。");
+            return "redirect:/diagnosis/result#diagnosis-recommendations";
+        }
+        return "redirect:/diagnosis/result#diagnosis-favorite-" + sakeId;
     }
 
     @PostMapping("/mypage/diagnosis/favorite")
@@ -141,7 +220,11 @@ public class DiagnosisController {
     private DiagnosisResult findResult(HttpServletRequest request, String resultId, Long userId) {
         DiagnosisResults results = recentResults(request, false);
         DiagnosisResult result = results == null ? null : results.find(resultId);
-        return result != null && Objects.equals(result.userId(), userId) ? result : null;
+        if (result == null || !Objects.equals(result.userId(), userId)) return null;
+        if (result.guestMarker() != null && !result.guestMarker().equals(GuestAccess.fingerprint(GuestAccess.token(request)))) {
+            return null;
+        }
+        return result;
     }
 
     private String resultUnavailable(RedirectAttributes redirect) {
@@ -160,8 +243,13 @@ public class DiagnosisController {
         return results;
     }
 
-    private record DiagnosisResult(Long userId, Map<String, Integer> preferences,
-                                   List<DiagnosisService.AnswerSummary> answers) implements Serializable {}
+    private record DiagnosisResult(Long userId, String guestMarker, LocalDateTime takenAt, List<Long> choices,
+                                   Map<String, Integer> preferences,
+                                   List<DiagnosisService.AnswerSummary> answers) implements Serializable {
+        DiagnosisResult withGuest(String marker) {
+            return new DiagnosisResult(userId, marker, takenAt, choices, preferences, answers);
+        }
+    }
 
     private static final class DiagnosisResults implements Serializable {
         @Serial private static final long serialVersionUID = 1L;
@@ -176,6 +264,10 @@ public class DiagnosisController {
 
         synchronized DiagnosisResult find(String resultId) {
             return results.get(resultId);
+        }
+
+        synchronized void replace(String resultId, DiagnosisResult result) {
+            results.replace(resultId, result);
         }
     }
 }

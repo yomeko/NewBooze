@@ -4,8 +4,11 @@ import com.example.demo.entity.User;
 import com.example.demo.repository.UserRepository;
 import com.example.demo.security.CustomUserDetails;
 import com.example.demo.service.DiagnosisService;
+import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestService;
 import com.example.demo.service.SakeInteractionService;
 import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +44,7 @@ class DiagnosisTests {
     @Autowired MockMvc mvc;
     @Autowired DiagnosisService diagnosis;
     @Autowired SakeInteractionService interactions;
+    @Autowired GuestService guests;
     @Autowired UserRepository users;
     @Autowired EntityManager entityManager;
     @Autowired JdbcTemplate jdbc;
@@ -105,6 +109,43 @@ class DiagnosisTests {
         mvc.perform(favoriteFromResult(submission, Long.MAX_VALUE, true).with(user(owner)).with(csrf()))
                 .andExpect(redirectedUrl(resultUrl + "#diagnosis-recommendations"))
                 .andExpect(flash().attribute("favoriteError", containsString("この銘柄は見つかりません")));
+    }
+
+    @Test void guestCanSaveAnAnonymousResultOnceAndOpenItWithoutTheOriginalSession() throws Exception {
+        String[] choices = firstChoiceRoute().stream().map(String::valueOf).toArray(String[]::new);
+        var submission = mvc.perform(post("/diagnosis/result").with(csrf()).param("choice", choices)).andReturn();
+        var parameters = UriComponentsBuilder.fromUriString(submission.getResponse().getRedirectedUrl()).build().getQueryParams();
+        String resultId = parameters.getFirst("resultId");
+        var session = (MockHttpSession) submission.getRequest().getSession(false);
+        mvc.perform(post("/diagnosis/save-guest").session(session).param("resultId", resultId))
+                .andExpect(status().isForbidden());
+        var saved = mvc.perform(post("/diagnosis/save-guest").session(session).with(csrf()).param("resultId", resultId))
+                .andExpect(redirectedUrl(submission.getResponse().getRedirectedUrl()))
+                .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
+                .andReturn();
+        Cookie cookie = saved.getResponse().getCookie(GuestAccess.COOKIE_NAME);
+        mvc.perform(post("/diagnosis/save-guest").session(session).with(csrf()).cookie(cookie).param("resultId", resultId))
+                .andExpect(redirectedUrl(submission.getResponse().getRedirectedUrl()));
+        assertEquals(1L, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM guest_diagnoses d JOIN guest_sessions g ON g.id = d.guest_id
+                WHERE g.token_hash = ?
+                """, Long.class, GuestAccess.fingerprint(cookie.getValue())));
+
+        var preferredSake = diagnosis.recommend(diagnosis.aggregateAndPersist(firstChoiceRoute(), null)).getFirst().sake();
+        mvc.perform(post("/guest/diagnosis/favorite").cookie(cookie).with(csrf())
+                        .param("sakeId", Long.toString(preferredSake.id())).param("selected", "true"))
+                .andExpect(redirectedUrl("/diagnosis/result#diagnosis-favorite-" + preferredSake.id()));
+        mvc.perform(get("/guest").cookie(cookie))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("最新の結果・好みカードを開く")))
+                .andExpect(content().string(containsString(preferredSake.name())));
+        mvc.perform(get("/diagnosis/result").cookie(cookie))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("日本酒の好みカード")))
+                .andExpect(content().string(containsString("保存済み（解除）")));
+        mvc.perform(get("/diagnosis/result").cookie(new Cookie(GuestAccess.COOKIE_NAME, guests.start(null, false))))
+                .andExpect(redirectedUrl("/diagnosis"));
+        mvc.perform(openResult(submission)).andExpect(redirectedUrl("/diagnosis"));
     }
 
     @Test void refreshingResultKeepsOneSavedDiagnosisAndChecksItsOwner() throws Exception {

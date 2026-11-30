@@ -30,6 +30,7 @@ public class EmailVerificationService {
     private static final String ADDRESS_CHANGE_HASH_MARKER = "g";
 
     private final UserRepository users;
+    private final GuestService guests;
     private final PasswordEncoder encoder;
     private final JavaMailSender mail;
     private final String from;
@@ -39,15 +40,16 @@ public class EmailVerificationService {
 
     // テスト用Clockを受け取るコンストラクターと区別し、Springが使う入口を明示する。
     @Autowired
-    public EmailVerificationService(UserRepository users, PasswordEncoder encoder, JavaMailSender mail,
+    public EmailVerificationService(UserRepository users, GuestService guests, PasswordEncoder encoder, JavaMailSender mail,
             @Value("${app.mail.from}") String from, @Value("${app.base-url}") String baseUrl) {
-        this(users, encoder, mail, from, baseUrl, Clock.systemUTC());
+        this(users, guests, encoder, mail, from, baseUrl, Clock.systemUTC());
     }
 
     // Clockを差し替え、24時間・60秒の境界を実時間の待機なしでテストする。
-    EmailVerificationService(UserRepository users, PasswordEncoder encoder, JavaMailSender mail,
+    EmailVerificationService(UserRepository users, GuestService guests, PasswordEncoder encoder, JavaMailSender mail,
             String from, String baseUrl, Clock clock) {
         this.users = users;
+        this.guests = guests;
         this.encoder = encoder;
         this.mail = mail;
         this.from = from;
@@ -68,6 +70,11 @@ public class EmailVerificationService {
     // 保存とSMTP送信を同じトランザクションに含め、送信例外時は登録を取り消す。
     @Transactional
     public void register(SignupForm form) {
+        register(form, null);
+    }
+
+    @Transactional
+    public void register(SignupForm form, String guestToken) {
         User user = new User();
         user.setName("登録手続き中");
         user.setEmail(form.getEmail().trim());
@@ -75,7 +82,7 @@ public class EmailVerificationService {
         user.setPasswordHash(encoder.encode(randomToken()));
         // 認証が済むまでCustomUserDetails.isEnabled()がログインを拒否する。
         user.setEmailVerified(false);
-        send(user, true);
+        send(user, true, guestToken);
     }
 
     /** 登録の有無・認証済みかは呼び出し側へ公開しない。連続再送を60秒制限する。 */
@@ -86,7 +93,7 @@ public class EmailVerificationService {
                 .filter(u -> u.getEmailVerificationSentAt() == null
                         || !u.getEmailVerificationSentAt().isAfter(LocalDateTime.now(clock).minusSeconds(60)))
                 .ifPresent(user -> send(user, user.getEmailVerificationHash() != null
-                        && user.getEmailVerificationHash().startsWith(SIGNUP_HASH_MARKER)));
+                        && user.getEmailVerificationHash().startsWith(SIGNUP_HASH_MARKER), null));
     }
 
     public static boolean isToken(String token) {
@@ -99,16 +106,28 @@ public class EmailVerificationService {
 
     @Transactional
     public boolean verify(String token, String name, String password, String confirmPassword) {
-        if (!isToken(token)) return false;
+        return verify(token, name, password, confirmPassword, null).verified();
+    }
+
+    public record Verification(boolean verified, GuestService.SignupTransfer guestTransfer) {
+        private static Verification invalid() {
+            return new Verification(false, GuestService.SignupTransfer.NO_GUEST);
+        }
+    }
+
+    @Transactional
+    public Verification verify(String token, String name, String password, String confirmPassword, String guestToken) {
+        if (!isToken(token)) return Verification.invalid();
         String tokenHash = verificationHash(token);
         // 生のトークンを保存せず、ハッシュで対象行をロックして一度だけ確定する。
         var candidate = users.findByEmailVerificationHash(tokenHash);
-        if (candidate.isEmpty()) return false;
+        if (candidate.isEmpty()) return Verification.invalid();
         User user = candidate.get();
         if (user.isEmailVerified() || !tokenHash.equals(user.getEmailVerificationHash())
                 || user.getEmailVerificationExpiresAt() == null
-                || !user.getEmailVerificationExpiresAt().isAfter(LocalDateTime.now(clock))) return false;
-        if (isSignupToken(token)) {
+                || !user.getEmailVerificationExpiresAt().isAfter(LocalDateTime.now(clock))) return Verification.invalid();
+        boolean signup = isSignupToken(token);
+        if (signup) {
             String displayName = name.strip();
             if (displayName.isEmpty() || displayName.length() > 50) {
                 throw new IllegalArgumentException("表示名は1〜50文字で入力してください。");
@@ -135,7 +154,8 @@ public class EmailVerificationService {
         user.setEmailVerificationHash(null);
         user.setEmailVerificationExpiresAt(null);
         users.save(user);
-        return true;
+        var transfer = signup ? guests.completeSignup(guestToken, user.getId()) : GuestService.SignupTransfer.NO_GUEST;
+        return new Verification(true, transfer);
     }
 
     /** メールの変更時は新しい宛先へ再認証。SMTP失敗時は氏名・メール変更も戻す。 */
@@ -152,11 +172,11 @@ public class EmailVerificationService {
         user.clearPasswordResetToken();
         // 認証が済むまでCustomUserDetails.isEnabled()がログインを拒否する。
         user.setEmailVerified(false);
-        send(user, false);
+        send(user, false, null);
         return true;
     }
 
-    private void send(User user, boolean signup) {
+    private void send(User user, boolean signup, String guestToken) {
         String token = (signup ? SIGNUP_TOKEN_PREFIX : ADDRESS_CHANGE_TOKEN_PREFIX) + randomToken();
         LocalDateTime now = LocalDateTime.now(clock);
         user.setEmailVerificationHash(verificationHash(token));
@@ -165,12 +185,14 @@ public class EmailVerificationService {
         // メール送信より先にDB制約を検査し、保存できないリンクの送信を避ける。
         // 再送の場合は同じ行のハッシュを置き換えるため、以前のリンクは無効になる。
         users.saveAndFlush(user);
+        if (guestToken != null) guests.startSignup(guestToken, user.getId());
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(user.getEmail());
         message.setSubject("[一升の出会い] メールアドレスの認証");
         String instructions = signup
-                ? "新規登録を完了するには、次のリンクを開いて表示名とパスワードを設定してください。"
+                ? "新規登録を完了するには、次のリンクを開いて表示名とパスワードを設定してください。\n"
+                    + "ゲストの診断結果や気になる銘柄を引き継ぐ場合は、登録を申し込んだブラウザでこのリンクを開いてください。"
                 : "以前に登録またはメールアドレスの変更を申請した場合は、次のリンクを開き、そのアカウントの現在のパスワードを入力してください。";
         message.setText(instructions + "\n"
                 + baseUrl + "/verify-email?token=" + token

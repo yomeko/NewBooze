@@ -2,6 +2,7 @@ package com.example.demo.repository;
 
 import com.example.demo.entity.Tag;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -12,4 +13,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface TagRepository extends JpaRepository<Tag, Long> {
     // 指定した分類の特徴を取り出すためのメソッド。例：香りに属する特徴の一覧。
     List<Tag> findByCategory(String category);
+
+    Optional<Tag> findByName(String name);
 }

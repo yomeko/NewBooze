@@ -1,8 +1,8 @@
 # 一升の出会い 内部設計書
 
-版数 第1.7版　更新日 2026年11月18日
+版数 第1.8版　更新日 2026年11月30日
 
-本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは22テーブルで、従来18テーブルにsake_page_detailsと人気・閲覧数集計用3テーブルを追加している。
+本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは29テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルを追加した。
 
 ## 1 文書の位置づけ
 
@@ -48,7 +48,7 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 | repository | Spring Data JPA Repository 17クラスとJdbcTemplateのAnalyticsRepository |
 | entity | JPA Entity 17クラスと複合IDクラス |
 | model | 表示用Sake、詳細紹介SakePage、旧診断モデル |
-| dto | SakePageDto、診断表示、入力フォーム、TastePresentation |
+| dto | SakePageDto、診断表示、入力フォーム、TastePresentation、日別PVのPageViewChart |
 | security | CustomUserDetails、CustomUserDetailsService、AccountSessionValidationFilter、AuthenticationRateLimiterとFilter |
 | validation | Utf8InputLength、Utf8ByteLength、BoundedImageDecoder等の入力検証 |
 | config | SecurityConfig、AdminAccountInitializer、PublicationInformation、PageViewAnalyticsConfig |
@@ -57,7 +57,7 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 
 ### 3.1 方針とテーブル一覧
 
-DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。SQLの22テーブルは、過去のDB設計書の18テーブルに詳細紹介と集計用3テーブルを加えたもの。テーブル数とJPA Entity数は一致せず、レビュー・詳細紹介・人気と閲覧数はJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
+DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。作成SQLの29テーブルのうち、レビュー・詳細紹介・集計・ゲストの保存・会員の検索タグなどはJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
 
 | テーブル | 主キー | 主な役割 |
 |---|---|---|
@@ -88,11 +88,11 @@ DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validate�
 
 sakeは任意のbreweriesと必須のsake_typesを参照する。sake_tagsとchoice_tagsが共通tagsを介して銘柄と回答を比較する。会員の診断はsessionsからanswersへ、嗜好はuser_preferencesへ保存する。レビューは星1〜5のCHECKと複合主キーを使う。同じ投稿への同じユーザーの通報は一意制約を持つ。
 
-sake_page_detailsはsakeと最大1対1で、sake_idはBIGINT UNSIGNEDの主キー・外部キー、detail_jsonはLONGTEXT NOT NULL。銘柄削除時はCASCADE。analytics_sake_clicksはsake、analytics_tag_clicksはsakeとtagsを参照し、親削除時はCASCADEとする。現在のsake_tagsへ外部キーを付けず、タグの付け替え後も計測時点の組み合わせを保持する。全DDLの外部キーは27本。カラム・索引・削除規則の詳細はDB_DESIGN.mdを参照する。
+sake_page_detailsはsakeと最大1対1で、sake_idはBIGINT UNSIGNEDの主キー・外部キー、detail_jsonはLONGTEXT NOT NULL。銘柄削除時はCASCADE。analytics_sake_clicksはsake、analytics_tag_clicksはsakeとtagsを参照し、親削除時はCASCADEとする。現在のsake_tagsへ外部キーを付けず、タグの付け替え後も計測時点の組み合わせを保持する。全DDLの外部キーは36本。カラム・索引・削除規則の詳細はDB_DESIGN.mdを参照する。
 
 ### 3.3 保存ルール
 
-匿名の診断はDBに保存しない。会員の診断ではセッションと回答を作成し、今回集計したタグの嗜好スコアを上書きする。今回登場しない過去のタグは残る。今回の推薦は保存済み嗜好ではなく、送信された回答を集計したMapを入力にする。保存方法は変更せず、診断前・結果・マイページで過去タグが残ることを説明する。匿名の結果には非保存と表示する。
+ブラウザ保存を選んだゲストの診断は、回答とタグ得点のスナップショットをDBに保存する。会員の診断ではセッションと回答を作成し、今回集計したタグの嗜好スコアを上書きする。今回登場しない過去のタグは残る。診断結果の推薦には送信された回答を集計したMapを使う。保存を開始していないゲストの結果はHTTPセッションで一時表示し、結果画面から保存を選べる。
 
 商品詳細はsake_page_detailsに保存されていれば優先する。なければsake-pages.json、その銘柄も未登録ならDBの基本情報で補完する。レビューは1人・1銘柄で更新し、公開平均・件数・一覧はpublished=1だけを対象とする。
 
@@ -201,7 +201,7 @@ AnalyticsService.recordOfficialClickは@Transactionalで銘柄と、その時点
 
 PageViewAnalyticsConfig.PageViewInterceptorは、対象パスのControllerがHTMLを描画した後、例外なし・HTTP 200・text/htmlの場合にだけPVを加算する。AnalyticsRequestPolicyはGETだけを対象とし、Purpose等の先読みヘッダーとbot・spider・crawler・slurp・headlessを含むUser-Agentを除外する。対象ページはANALYTICS.mdに定義し、管理・認証・静的ファイル・転送は含めない。保存パスからクエリを除き、IP・会員ID・User-Agent等は保存しない。ClockをAsia/Tokyoに合わせ、日別集計と直近14日間の0件補完を行う。
 
-AdminAnalyticsControllerは/adminと/admin/でAnalyticsService.Dashboardを取得する。累計遷移数、累計・当日PV、銘柄トップ10、各タグの件数とトップ5、直近14日間の件数とグラフ比率を同じ表示用recordにまとめる。タグごとのトップ5は標準detailsで開閉し、PVの横棒はThymeleafとCSSで件数とともに描画する。集計はDBへ保持し、アプリ再起動後も引き継ぐ。
+AdminAnalyticsControllerは/adminと/admin/でAnalyticsService.Dashboardを取得し、PageViewChart.from(dashboard.dailyViews())で描画座標と目盛りを作る。累計遷移数、累計・当日PV、銘柄トップ10、各タグの件数とトップ5は同じ表示用recordで渡す。PVは横軸を日付、縦軸をPVとする折れ線SVGをThymeleafで描画し、CSSで画面幅に合わせる。当日を含む直近14日間の0件の日も描き、標準details内の表で全14日分の正確な件数を示す。グラフと一覧の表示・開閉はJavaScriptを必要としない。タグごとのトップ5も標準detailsで開閉する。件数の定義とDB保存は変えず、再起動後も集計を引き継ぐ。
 
 転送・PV・管理トップの呼出側はDataAccessExceptionとTransactionExceptionを処理する。転送と表示は継続し、管理トップは取得失敗を0件に置き換えず案内を出す。失敗した集計の種類だけをログに残す。導入前や障害中の過去件数を復元する処理は設けない。
 
@@ -294,6 +294,20 @@ SakeDiscoveryService.discoverはcatalog.allで登録済みの基本情報とタ�
 
 理由は正の共通タグのうち積の大きい順、同点はタグ名順で最大2件。画面では実際の味を保証する数値として表示しない。カタログ0件は登録準備中、候補なし・タグ不足・1件のみは比較準備中。商品詳細のsimilarIdsは従来の編集者指定で、ホームの計算とは独立する。
 
+### 7.4 ゲスト保存と検索の個人向け表示
+
+| 場所 | 入力と処理 |
+|---|---|
+| GET /guest、POST /guest/start | Cookieからゲストを照合。GETは記録の表示、POSTは期限付きCookieの発行と利用画面への移動。 |
+| POST /diagnosis/save-guest、GET /diagnosis/result | セッション内の未保存結果を一度保存できる。結果IDなしのGETでは有効なゲストの最新結果を読み込む。 |
+| POST /guest/diagnosis/favorite、POST /guest/sake/{id}/favorite | 有効なCookieの記録に銘柄を追加・解除。POSTとCSRF保護を適用する。 |
+| POST /signup、POST /verify-email | 認証待ち会員に開始元を関連付け、確認完了と同じトランザクションで一致したCookieの記録を引き継ぐ。 |
+| POST /search、GET /search | 明示したタグ検索の日付を更新してGETへ転送。検索条件で絞った後、おすすめ順だけ診断0.70、保存銘柄0.22、検索タグ0.08で並べてページ分けする。 |
+| 診断結果の好みカード | ブラウザでCanvasに描画しPNGに保存。日時・タグの説明・選択した銘柄・メモを含められる。 |
+| GET /admin/guest-funnel | ADMIN権限。日本時間の利用開始日で範囲を指定し、登録の各段階・引き継ぎと本登録率を表示する。 |
+
+Cookieに乱数、DBに照合用ハッシュを保持する。セッション内のゲスト結果も保存後は保存元のCookieと照合する。認証確定後はセッションを更新し、移行済みのCookieを無効にする。既存DBの差分、期限の処理、推薦計算、計測の運用は [GUEST_DISCOVERY.md](GUEST_DISCOVERY.md) を参照する。
+
 ## 8 設定と残課題
 
 ### 8.1 運用設定
@@ -316,7 +330,7 @@ DBとuploads/sake、利用する外部JSONをバックアップする。接続�
 
 Gradleの全テストでDB接続・表示・権限・保存・画像等を検証する。追加テストはメジャー候補限定、本人除外、タグ比率、同点、タグ不足、空・1件カタログ、匿名ガイドと比較画面を扱う。JSテストは診断、トピック、プロフィール画像を確認する。PC・スマートフォン幅で目次と比較表示を確認する。
 
-人気・閲覧数のテストはタグ重みによらない加算、タグ変更後の過去集計、ランキングの上限と同点順、日本時間の日付境界と14日間の0件補完、登録済み転送先、管理者権限、ボット・先読み・エラー等の除外、集計障害時の継続を対象とする。ブラウザでは管理トップのPC・スマートフォン表示、タグ別の開閉、日別の横棒を確認する。実行済みの結果は作業完了報告と検証記録で示す。
+人気・閲覧数のテストはタグ重みによらない加算、タグ変更後の過去集計、ランキングの上限と同点順、日本時間の日付境界と14日間の0件補完、登録済み転送先、管理者権限、ボット・先読み・エラー等の除外、集計障害時の継続を対象とする。ブラウザでは管理トップのPC・スマートフォン表示、タグ別の開閉、日別の折れ線と全14日分の件数一覧、JavaScript無効時の表示を確認する。実行済みの結果は作業完了報告と検証記録で示す。
 
 残課題は公開環境の接続・運用確認、サービス終了・データ削除の実施計画、酒蔵と商品の情報・写真利用条件の確認、利用者調査と評価である。全カタログを読む推薦・比較は現行規模向けで、件数増加時は取得件数・キャッシュ・索引を見直す。公開準備の状況はPUBLICATION.mdを参照する。
 

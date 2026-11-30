@@ -75,7 +75,7 @@ public class SecurityConfig {
                     "/", "/guide", "/search", "/sake/**",
                     "/brewery-map", "/contact", "/categories", "/tags",
                     "/about", "/privacy", "/external-transmission",
-                    "/diagnosis/**",
+                    "/diagnosis/**", "/guest", "/guest/**",
                     // 未認証の会員も認証・再送を利用できるよう公開する。POSTのCSRF保護は維持する。
                     "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/verify-email/resend",
                     "/css/**", "/js/**", "/images/**"

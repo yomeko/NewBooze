@@ -89,6 +89,13 @@ public class SakeInteractionService {
         return sakeIds.isEmpty() ? Set.of() : favorites.findSakeIds(userId, sakeIds);
     }
 
+    public List<String> recentFavoriteNames(long userId) {
+        return jdbc.queryForList("""
+                SELECT s.name FROM favorites f JOIN sake s ON s.id = f.sake_id
+                WHERE f.user_id = ? ORDER BY f.created_at DESC, f.sake_id DESC LIMIT 12
+                """, String.class, userId);
+    }
+
     /**
      * 本人がこの銘柄へ保存したレビューを、公開・非公開にかかわらず取得する。
      */

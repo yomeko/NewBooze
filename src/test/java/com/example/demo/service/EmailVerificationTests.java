@@ -25,16 +25,19 @@ import static org.mockito.Mockito.*;
 class EmailVerificationTests {
     private final Clock clock = Clock.fixed(Instant.parse("2026-10-19T00:00:00Z"), ZoneOffset.UTC);
     private UserRepository users;
+    private GuestService guests;
     private JavaMailSender mail;
     private EmailVerificationService service;
     private User pending;
 
     @BeforeEach void setup() {
         users = mock(UserRepository.class);
+        guests = mock(GuestService.class);
         mail = mock(JavaMailSender.class);
-        service = new EmailVerificationService(users, new BCryptPasswordEncoder(), mail,
+        service = new EmailVerificationService(users, guests, new BCryptPasswordEncoder(), mail,
                 "sender@example.com", "https://example.com", clock);
         pending = new User();
+        pending.setId(1L);
         pending.setEmail("pending@example.test");
         pending.setName("テスト");
         pending.setEmailVerified(false);
@@ -147,7 +150,7 @@ class EmailVerificationTests {
         String token = message.getValue().getText().split("token=")[1].split("\n")[0];
         when(users.findByEmailVerificationHash(registered.getEmailVerificationHash()))
                 .thenReturn(Optional.of(registered));
-        EmailVerificationService atExpiry = new EmailVerificationService(users, new BCryptPasswordEncoder(),
+        EmailVerificationService atExpiry = new EmailVerificationService(users, guests, new BCryptPasswordEncoder(),
                 mail, "sender@example.com", "https://example.com", Clock.offset(clock, Duration.ofHours(24)));
 
         assertThat(registered.getEmailVerificationExpiresAt())

@@ -12,7 +12,12 @@
 <main class="page auth-page"><div class="auth-card">
   <p class="eyebrow">EMAIL VERIFICATION</p><h1>メールアドレスの認証</h1>
   <p class="field-error" role="alert" th:if="${error}" th:text="${error}"></p>
-  <div th:if="${verified}"><p>メール認証が完了しました。ログインしてご利用ください。</p><a class="button primary" th:href="@{/login}">ログインする</a></div>
+  <div th:if="${verified}">
+    <p>メール認証が完了しました。ログインしてご利用ください。</p>
+    <p th:if="${guestTransferred}">ゲストで保存した診断や気になる銘柄を引き継ぎました。</p>
+    <p th:if="${guestKept}">ゲストの記録は元のブラウザに残っています。そちらにゲスト用Cookieが残っていれば、保存期限まで記録を確認できます。</p>
+    <a class="button primary" th:href="@{/login}">ログインする</a>
+  </div>
   <div th:unless="${verified}">
     <!--/* リンクの表示だけでは認証せず、POSTで本人の確定操作を受け付ける。 */-->
     <form th:if="${token}" th:action="@{/verify-email}" method="post">
@@ -27,6 +32,7 @@
       </div>
       <div th:if="${signup}">
         <p>表示名とパスワードを設定して、このメールアドレスでの登録を完了してください。</p>
+        <p>ゲストで保存した診断や気になる銘柄を引き継ぐ場合は、登録を始めたブラウザでこのリンクを開いてから完了してください。</p>
         <div class="form-group">
           <label for="display-name">表示名</label>
           <input id="display-name" name="name" type="text" autocomplete="nickname" maxlength="50" th:value="${displayName}" required>
