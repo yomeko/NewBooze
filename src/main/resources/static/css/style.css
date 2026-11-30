@@ -739,6 +739,15 @@ nav > a:not(.button):hover { border-bottom-color: var(--red); }
 
 input::placeholder, textarea::placeholder { color: #716a5f; opacity: 1; }
 
+/* 選択項目は枠を外し、文字を入力する欄と見分けやすくする。 */
+.search-form select {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 14px 12px;
+  cursor: pointer;
+}
+
 .result-count { margin: 30px 0 20px; }
 
 .spec { border: 1px solid var(--line); }
