@@ -13,7 +13,8 @@ import org.springframework.web.util.UriUtils;
 /** CSRF確認後、認証・メール送信の処理前に連続操作を止める。 */
 public class AuthenticationRateLimitFilter extends OncePerRequestFilter {
     private static final Set<String> PATHS = Set.of("/login", "/signup", "/forgot-password",
-            "/reset-password", "/verify-email", "/verify-email/resend");
+            "/reset-password", "/verify-email", "/verify-email/resend",
+            "/guest/start", "/diagnosis/save-guest", "/diagnosis/result");
     private final AuthenticationRateLimiter limiter;
 
     public AuthenticationRateLimitFilter(AuthenticationRateLimiter limiter) {
@@ -44,13 +45,15 @@ public class AuthenticationRateLimitFilter extends OncePerRequestFilter {
         response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
         response.setHeader("Cache-Control", "no-store");
         response.setContentType("text/html;charset=UTF-8");
+        String home = UriUtils.encodePath(request.getContextPath(), StandardCharsets.UTF_8) + "/";
         response.getWriter().write("""
                 <!doctype html><html lang="ja"><head><meta charset="UTF-8">
                 <meta name="viewport" content="width=device-width,initial-scale=1">
                 <title>時間をあけてお試しください | 一升の出会い</title></head><body>
                 <main><h1>操作が続いています</h1><p>しばらく時間をあけて、もう一度お試しください。</p>
-                <p><a href="/login">ログイン画面へ</a> <a href="/">ホームへ</a></p></main></body></html>
-                """);
+                <p>入力した画面に戻り、時間をあけて再送信してください。</p>
+                <p><a href="%s">ホームへ</a></p></main></body></html>
+                """.formatted(home));
     }
 
     private static String path(HttpServletRequest request) {

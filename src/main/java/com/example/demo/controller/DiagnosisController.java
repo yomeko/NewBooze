@@ -114,6 +114,9 @@ public class DiagnosisController {
         String token = principal == null ? GuestAccess.token(request) : null;
         String guestMarker = token != null && guests.saveDiagnosis(token, choices, preferences, now)
                 ? GuestAccess.fingerprint(token) : null;
+        if (token != null && guestMarker == null) {
+            redirect.addFlashAttribute("guestError", GuestService.DIAGNOSIS_SAVE_ERROR);
+        }
         var result = new DiagnosisResult(loginUserId, guestMarker, now, List.copyOf(choices), Map.copyOf(preferences),
                 List.copyOf(diagnosisService.answerSummaries(choices)));
         redirect.addAttribute("resultId", recentResults(request, true).remember(result));
@@ -171,7 +174,7 @@ public class DiagnosisController {
                 String existing = GuestAccess.token(request);
                 String token = guests.start(existing, AnalyticsRequestPolicy.isHumanAction(request));
                 if (!guests.saveDiagnosis(token, result.choices(), result.preferences(), result.takenAt())) {
-                    redirect.addFlashAttribute("guestError", "診断結果を保存できませんでした。もう一度お試しください。");
+                    redirect.addFlashAttribute("guestError", GuestService.DIAGNOSIS_SAVE_ERROR);
                 } else {
                     results.replace(resultId, result.withGuest(GuestAccess.fingerprint(token)));
                     if (!Objects.equals(existing, token)) guestAccess.writeCookie(request, response, token);

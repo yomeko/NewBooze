@@ -28,6 +28,8 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class GuestService {
     public static final int SEARCH_RELEVANCE_DAYS = 14;
+    public static final int MAX_DIAGNOSES = 30;
+    public static final String DIAGNOSIS_SAVE_ERROR = "このブラウザには診断を最大30件保存できます。保存情報が無効か上限に達したため、今回の結果は保存していません。結果はこの画面で確認し、好みカードを画像にできます。";
     private static final int RECOMMENDATION_FAVORITES = 8;
     private static final TypeReference<List<Long>> CHOICES = new TypeReference<>() {};
     private static final TypeReference<Map<Long, Integer>> SCORES = new TypeReference<>() {};
@@ -88,6 +90,8 @@ public class GuestService {
                                  LocalDateTime takenAt) {
         if (choices.isEmpty()) return false;
         return active(token, true).map(guest -> {
+            // 親行をロックした同じトランザクションで件数確認と追加を行う。
+            if (guests.diagnosisCount(guest.id()) >= MAX_DIAGNOSES) return false;
             Map<Long, Integer> scores = new LinkedHashMap<>();
             guests.tagNames().forEach((id, name) -> {
                 Integer score = preferences.get(name);

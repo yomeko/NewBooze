@@ -49,6 +49,32 @@ class DiagnosisTests {
     @Autowired EntityManager entityManager;
     @Autowired JdbcTemplate jdbc;
 
+    @Test void guestDiagnosisLimitKeepsExistingRecordsAndShowsTheUnsavedResult() throws Exception {
+        String token = guests.start(null, false);
+        var choices = firstChoiceRoute();
+        var preferences = diagnosis.aggregateAndPersist(choices, null);
+        for (int i = 0; i < GuestService.MAX_DIAGNOSES; i++) {
+            org.junit.jupiter.api.Assertions.assertTrue(guests.saveDiagnosis(token, choices, preferences,
+                    LocalDateTime.now().minusMinutes(GuestService.MAX_DIAGNOSES - i)));
+        }
+        var previous = guests.latestDiagnosis(token).orElseThrow();
+        assertFalse(guests.saveDiagnosis(token, choices, preferences, LocalDateTime.now()));
+        assertEquals(previous, guests.latestDiagnosis(token).orElseThrow());
+        var cookie = new Cookie(GuestAccess.COOKIE_NAME, token);
+        var submitted = mvc.perform(post("/diagnosis/result").cookie(cookie).with(csrf())
+                        .param("choice", choices.stream().map(String::valueOf).toArray(String[]::new)))
+                .andExpect(flash().attribute("guestError", GuestService.DIAGNOSIS_SAVE_ERROR)).andReturn();
+        mvc.perform(openResult(submitted).cookie(cookie))
+                .andExpect(status().isOk()).andExpect(model().attribute("guestSaved", false));
+        mvc.perform(post("/diagnosis/save-guest").cookie(cookie).with(csrf())
+                        .session((MockHttpSession) submitted.getRequest().getSession(false))
+                        .param("resultId", UriComponentsBuilder.fromUriString(submitted.getResponse().getRedirectedUrl()).build().getQueryParams().getFirst("resultId")))
+                .andExpect(flash().attribute("guestError", GuestService.DIAGNOSIS_SAVE_ERROR));
+        assertEquals(GuestService.MAX_DIAGNOSES, jdbc.queryForObject("SELECT COUNT(*) FROM guest_diagnoses WHERE guest_id = (SELECT id FROM guest_sessions WHERE token_hash = ?)",
+                Integer.class, GuestAccess.fingerprint(token)));
+        assertEquals(previous, guests.latestDiagnosis(token).orElseThrow());
+    }
+
     // 診断画面に質問の進捗と戻る・次への操作が出ることを確認する。
     @Test void quizRendersProgressAndExplicitNavigation() throws Exception {
         mvc.perform(get("/diagnosis")).andExpect(status().isOk())

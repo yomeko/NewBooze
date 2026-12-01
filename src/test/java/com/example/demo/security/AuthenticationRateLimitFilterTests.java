@@ -57,6 +57,34 @@ class AuthenticationRateLimitFilterTests {
         assertThat(handled.get()).isEqualTo(5);
     }
 
+    @Test void guestCreationCannotBypassTheLimitByChangingCookiesSessionsOrEntrances() throws Exception {
+        var handled = new AtomicInteger();
+        for (int i = 0; i < 11; i++) {
+            var request = request("POST", i % 2 == 0 ? "/app/guest/start" : "/app/diagnosis/save-guest");
+            request.setContextPath("/app");
+            request.setCookies(new jakarta.servlet.http.Cookie("issho_guest", "changed-" + i));
+            request.getSession();
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (req, res) -> handled.incrementAndGet());
+            if (i == 10) {
+                assertThat(response.getStatus()).isEqualTo(429);
+                assertThat(response.getHeader("Retry-After")).isNotBlank();
+                assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("href=\"/app/\"");
+            }
+        }
+        assertThat(handled.get()).isEqualTo(10);
+    }
+
+    @Test void diagnosisReadsRemainAvailableAfterRepeatedSubmissions() throws Exception {
+        var handled = new AtomicInteger();
+        for (int i = 0; i < 31; i++) {
+            filter.doFilter(request("POST", "/diagnosis/result"), new MockHttpServletResponse(), (req, res) -> handled.incrementAndGet());
+        }
+        assertThat(handled.get()).isEqualTo(30);
+        filter.doFilter(request("GET", "/diagnosis/result"), new MockHttpServletResponse(), (req, res) -> handled.incrementAndGet());
+        assertThat(handled.get()).isEqualTo(31);
+    }
+
     private MockHttpServletRequest request(String method, String path) {
         var request = new MockHttpServletRequest(method, path);
         request.setRemoteAddr("192.0.2.1");

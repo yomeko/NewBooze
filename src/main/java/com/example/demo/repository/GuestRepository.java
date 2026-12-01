@@ -129,6 +129,10 @@ public class GuestRepository {
         return named.queryForList("SELECT id FROM tags WHERE id IN (:ids) ORDER BY id", Map.of("ids", tagIds), Long.class);
     }
 
+    public int diagnosisCount(long guestId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM guest_diagnoses WHERE guest_id = ?", Integer.class, guestId);
+    }
+
     public void saveDiagnosis(long guestId, LocalDateTime takenAt, String choices, String scores) {
         jdbc.update("""
                 INSERT INTO guest_diagnoses (guest_id, taken_at, choices_json, scores_json) VALUES (?, ?, ?, ?)

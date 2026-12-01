@@ -78,7 +78,12 @@ public class AuthenticationRateLimiter {
     private List<Rule> rules(String action, String address, String account) {
         var rules = new ArrayList<Rule>();
         String ip = address == null ? "unknown" : address;
-        if ("/login".equals(action)) {
+        if ("/guest/start".equals(action) || "/diagnosis/save-guest".equals(action)) {
+            // どちらからもゲストを作成できるため、URLを切り替えても同じ予算を使う。
+            rules.add(new Rule(hash("guest-start:ip:" + ip), 10, Duration.ofMinutes(15)));
+        } else if ("/diagnosis/result".equals(action)) {
+            rules.add(new Rule(hash(action + ":ip:" + ip), 30, Duration.ofMinutes(15)));
+        } else if ("/login".equals(action)) {
             rules.add(new Rule(hash(action + ":ip:" + ip), 20, Duration.ofMinutes(5)));
             String login = normalizeLoginId(account);
             rules.add(new Rule(hash(action + ":account:" + login), 10, Duration.ofMinutes(5)));

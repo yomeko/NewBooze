@@ -308,6 +308,8 @@ SakeDiscoveryService.discoverはcatalog.allで登録済みの基本情報とタ�
 
 GuestAccessは32バイト乱数のURL-safeトークンの形式を検証し、サーバー側の照合にはSHA-256を使う。issho_guestはHttpOnly、SameSite=Laxとし、HTTPSの場合はSecureとする。GuestServiceは固定30日の期限と対象Cookieを照合し、CSRF保護下のPOSTで診断、銘柄、タグ検索を保存する。期限切れのゲスト記録は定期処理で削除し、検索タグは直近14日分を扱う。利用できるのはサービスの提供期間内で、サービスが先に終了すれば30日未満でも利用できない。これらの期限は、終了後の会員データ・バックアップ・匿名研究集計の保持期限を決めるものではない。セッション内のゲスト結果も保存後は保存元のCookieと照合する。認証確定後はセッションを更新し、移行済みのCookieを無効にする。既存DBの差分、期限の処理、推薦計算、計測の運用は [GUEST_DISCOVERY.md](GUEST_DISCOVERY.md) を参照する。
 
+ゲスト作成が可能なPOST /guest/startとPOST /diagnosis/save-guestはguest-startの共通キーでIPごと10回／15分を数える。POST /diagnosis/resultはIPごと30回／15分を別に数え、会員・匿名とも対象にする。CSRF検証後に制限し、GETの結果表示は制限しない。GuestService.saveDiagnosisはゲストの親行をFOR UPDATEでロックし、同じトランザクション内で件数を確認して30件未満の場合だけ追加する。30件以上なら既存の記録を削除・更新せずfalseを返し、Controllerは未保存の結果と日本語の案内を表示する。登録への引き継ぎでも保存済みの最大30件を維持する。スキーマ変更は不要。
+
 ## 8 設定と残課題
 
 ### 8.1 運用設定

@@ -65,6 +65,23 @@ class AuthenticationRateLimiterTests {
         }
     }
 
+    @Test void guestCreationEntrancesShareTheBudgetAndRecoverAtTheWindowBoundary() {
+        for (int i = 0; i < 10; i++) {
+            assertThat(limiter.check(i % 2 == 0 ? "/guest/start" : "/diagnosis/save-guest", "client", null).allowed()).isTrue();
+        }
+        assertThat(limiter.check("/guest/start", "client", null).allowed()).isFalse();
+        assertThat(limiter.check("/diagnosis/save-guest", "client", null).retryAfterSeconds()).isEqualTo(900);
+        assertThat(limiter.check("/guest/start", "other-client", null).allowed()).isTrue();
+        clock.advance(Duration.ofMinutes(15));
+        assertThat(limiter.check("/diagnosis/save-guest", "client", null).allowed()).isTrue();
+    }
+
+    @Test void diagnosisHasAnIndependentBudgetWithoutBlockingResultReads() {
+        for (int i = 0; i < 30; i++) assertThat(limiter.check("/diagnosis/result", "client", null).allowed()).isTrue();
+        assertThat(limiter.check("/diagnosis/result", "client", null).allowed()).isFalse();
+        assertThat(limiter.check("/guest/start", "client", null).allowed()).isTrue();
+    }
+
     private static class MutableClock extends Clock {
         private Instant now = Instant.parse("2026-10-21T00:00:00Z");
         void advance(Duration duration) { now = now.plus(duration); }
