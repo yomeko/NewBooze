@@ -1,6 +1,6 @@
 # 一升の出会い 内部設計書
 
-版数 第1.9版　更新日 2026年12月1日
+版数 第2.0版　更新日 2026年12月1日
 
 本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは29テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルを追加した。
 
@@ -8,7 +8,7 @@
 
 ### 1.1 目的と対象
 
-要件定義書 第2.0版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第2.3版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
@@ -182,6 +182,8 @@ AuthenticationRateLimitFilterはCSRF確認後、認証・SMTP送信より前に�
 | /signup、/forgot-password | URL・IPごと5回／15分 |
 | /reset-password、/verify-email/resend | URL・IPごと10回／15分 |
 | /verify-email | IPごと20回／15分 |
+| /guest/start、/diagnosis/save-guest | 2入口を合算してIPごと10回／15分 |
+| /diagnosis/result | 会員・匿名ともIPごと30回／15分 |
 
 超過はHTTP 429、待ち時間のRetry-After、no-storeと日本語案内を返す。AuthenticationRateLimiterはIPやログインIDの原文を保持せずSHA-256で管理キーを作り、最大20000件をプロセス内メモリーに保持する。満杯時は有効な制限を追い出さず、新しい要求を待たせる。再起動で記録は消え、複数インスタンスでは共有の制限機構が必要となる。IPはrequest.getRemoteAddr()を使い、X-Forwarded-For等を直接信用しない。単一プロキシのIPに全利用者が集約される構成では正当な利用も同じ制限になるため、公開前に信頼するプロキシと利用者IPの取得方法を決めて検証する。
 
@@ -214,6 +216,12 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | メソッド | URL | 処理 |
 |---|---|---|
 | GET | / | HomeControllerのランダム比較 |
+| POST | /search | 明示したタグ検索を記録し、条件付きGETへ移動 |
+| GET | /guest | このブラウザの記録、保存開始の案内 |
+| POST | /guest/start | ブラウザ保存を開始し指定画面へ移動 |
+| POST | /diagnosis/save-guest | セッション内の未保存結果をブラウザ保存 |
+| POST | /guest/diagnosis/favorite | 保存元Cookieを照合し診断結果から銘柄保存・解除 |
+| POST | /guest/sake/{id}/favorite | 有効なCookieで銘柄詳細の保存・解除 |
 | GET | /guide | 初心者ガイド |
 | GET | /search | keyword、name、type、taste、priceRange、sort、page |
 | GET | /sake/{id} | 商品と公開レビュー、reviewSort、reviewPage |
@@ -263,6 +271,7 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | メソッド | URL | 権限と処理 |
 |---|---|---|
 | GET | /admin、/admin/ | ADMIN、人気・閲覧数の集計と管理メニュー |
+| GET | /admin/guest-funnel | ADMIN、利用開始日別の登録・引き継ぎ集計 |
 | GET | /admin/users | ADMIN、keywordとpage、30件ずつ |
 | GETとPOST | /admin/sake/new | ADMIN、銘柄登録 |
 | GET | /admin/post-reports | ADMIN、対応待ち通報を20件ずつ確認 |
@@ -337,3 +346,8 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 残課題は公開環境の接続・運用確認、サービス終了・データ削除の実施計画、酒蔵と商品の情報・写真利用条件の確認、利用者調査と評価である。全カタログを読む推薦・比較は現行規模向けで、件数増加時は取得件数・キャッシュ・索引を見直す。公開準備の状況はPUBLICATION.mdを参照する。
 
 参照資料：REQUIREMENTS.md、DB_DESIGN.md、BEGINNER_DISCOVERY.md、ANALYTICS.md、data/create_issho_no_deai.sql、data/analytics_schema.sql、data/SAKE_PAGES.md、data/SAKE_IMAGES.md、data/catalog-publication-audit.csv、docs/admin.md、docs/SECURITY.md、docs/PUBLICATION.md。
+
+
+## 9 改版履歴
+
+2026年12月1日：第1.9版から第2.0版へ更新。要件定義書 第2.3版との参照を統一し、ゲスト保存・検索POST・登録移行集計のエンドポイントと回数制限を一覧にも反映した。更新時は直前の最新版をコピーし、版番号を0.1ずつ進め、本文・ファイル名・関連資料の参照をそろえる。旧版を削除しない。

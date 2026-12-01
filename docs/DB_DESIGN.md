@@ -1,5 +1,7 @@
 # 一升の出会い DB設計書
 
+版数 第0.1版　更新日 2026年12月1日
+
 作成日：2026年10月3日　実DB確認日：2026年10月5日　メール認証仕様更新日：2026年10月19日　安全対策のコード・DDL更新日：2026年10月21日　認証処理の更新日 2026年11月9日　接続先・起動確認日：2026年11月14日　集計機能のコード・DDL更新日：2026年11月18日　ゲスト保存と検索関心のコード・DDL更新日：2026年11月30日
 
 ## 1. 対象と前提
@@ -80,6 +82,21 @@ erDiagram
     sake ||--o| analytics_sake_clicks : "sake_id"
     sake ||--o{ analytics_tag_clicks : "sake_id"
     tags ||--o{ analytics_tag_clicks : "tag_id"
+    guest_sessions ||..o{ guest_diagnoses : "guest_id"
+    guest_sessions ||--o{ guest_favorites : "guest_id"
+    sake ||--o{ guest_favorites : "sake_id"
+    guest_sessions ||--o{ guest_search_interests : "guest_id"
+    tags ||--o{ guest_search_interests : "tag_id"
+    users ||--o| guest_signup_links : "user_id"
+    guest_sessions ||..o{ guest_signup_links : "guest_id"
+    users ||--o{ member_search_interests : "user_id"
+    tags ||--o{ member_search_interests : "tag_id"
+    guest_funnel_daily {
+        DATE started_on PK
+        BIGINT started
+        BIGINT registered
+        BIGINT transferred
+    }
     analytics_page_views {
         DATE view_date PK
         VARCHAR page_path PK
@@ -449,17 +466,93 @@ erDiagram
 
 集計用3テーブルはJPA Entityを設けず、`AnalyticsRepository` のJdbcTemplateで取得・保存します。加算付きupsertを使い、銘柄と各タグへの加算を `AnalyticsService` の同じトランザクションで行います。ランキングはDB側で銘柄上位10件・各タグ上位5件に制限します。計測対象と既存DBへの適用手順は [ANALYTICS.md](ANALYTICS.md) を参照してください。
 
-### 4.23 ブラウザ保存・登録移行・検索関心
+### 4.23 `guest_sessions` — ゲストのブラウザ識別
 
-| テーブル | 主キー・索引と保持内容 |
-|---|---|
-| `guest_sessions` | 自動採番id。照合用token_hashはASCIIの一意キー。有効期限とidの索引で期限切れを取得。計測対象、利用開始日、案内・登録の進捗を保持。 |
-| `guest_diagnoses` | 自動採番id。guest_id、taken_at、idの索引で最新を取得。選択肢IDの配列とタグIDごとの点数をJSONとして保持。 |
-| `guest_favorites` | guest_idとsake_idの複合主キー。時刻を保持して最近の銘柄を取得。 |
-| `guest_search_interests` | guest_idとtag_idの複合主キー。日付ごとに同じタグの最終利用日を更新。 |
-| `guest_signup_links` | 認証待ちのuser_idが主キー。開始元guest_idを参照。 |
-| `guest_funnel_daily` | 日本時間の利用開始日が主キー。開始・案内・登録開始・登録完了・移行成功の件数を保持。 |
-| `member_search_interests` | user_idとtag_idの複合主キー。タグごとの最終利用日を保持。 |
+| カラム | 型 | 必須 | 初期値・自動設定 | キー |
+|---|---|---|---|---|
+| id | BIGINT UNSIGNED | ○ | AUTO_INCREMENT | PK |
+| token_hash | CHAR(64) | ○ | — | UNIQUE |
+| expires_at | DATETIME(6) | ○ | — | — |
+| measurable | BOOLEAN | ○ | — | — |
+| started_on | DATE | — | NULL | — |
+| offer_shown | BOOLEAN | ○ | FALSE | — |
+| signup_started | BOOLEAN | ○ | FALSE | — |
+| registered | BOOLEAN | ○ | FALSE | — |
+
+- `UNIQUE KEY uk_guest_sessions_token_hash (token_hash)`
+- `KEY idx_guest_sessions_expiry (expires_at, id)`
+
+### 4.24 `guest_diagnoses` — ゲスト診断
+
+| カラム | 型 | 必須 | 初期値・自動設定 | キー |
+|---|---|---|---|---|
+| id | BIGINT UNSIGNED | ○ | AUTO_INCREMENT | PK |
+| guest_id | BIGINT UNSIGNED | ○ | — | FK → guest_sessions.id |
+| taken_at | DATETIME(6) | ○ | — | — |
+| choices_json | TEXT | ○ | — | — |
+| scores_json | TEXT | ○ | — | — |
+
+- `KEY idx_guest_diagnoses_latest (guest_id, taken_at, id)`
+- `CONSTRAINT fk_guest_diagnoses_guest FOREIGN KEY (guest_id) REFERENCES guest_sessions(id) ON DELETE CASCADE`
+
+### 4.25 `guest_favorites` — ゲストの気になる銘柄
+
+| カラム | 型 | 必須 | 初期値・自動設定 | キー |
+|---|---|---|---|---|
+| guest_id | BIGINT UNSIGNED | ○ | — | PK、FK → guest_sessions.id |
+| sake_id | BIGINT UNSIGNED | ○ | — | PK、FK → sake.id |
+| created_at | DATETIME(6) | ○ | — | — |
+
+- `KEY idx_guest_favorites_latest (guest_id, created_at, sake_id)`
+- `CONSTRAINT fk_guest_favorites_guest FOREIGN KEY (guest_id) REFERENCES guest_sessions(id) ON DELETE CASCADE`
+- `CONSTRAINT fk_guest_favorites_sake FOREIGN KEY (sake_id) REFERENCES sake(id) ON DELETE CASCADE`
+
+### 4.26 `guest_search_interests` — ゲストの検索タグ
+
+| カラム | 型 | 必須 | 初期値・自動設定 | キー |
+|---|---|---|---|---|
+| guest_id | BIGINT UNSIGNED | ○ | — | PK、FK → guest_sessions.id |
+| tag_id | BIGINT UNSIGNED | ○ | — | PK、FK → tags.id |
+| seen_on | DATE | ○ | — | — |
+
+- `KEY idx_guest_search_interests_age (seen_on)`
+- `CONSTRAINT fk_guest_search_interests_guest FOREIGN KEY (guest_id) REFERENCES guest_sessions(id) ON DELETE CASCADE`
+- `CONSTRAINT fk_guest_search_interests_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE`
+
+### 4.27 `guest_signup_links` — 新規登録の関連付け
+
+| カラム | 型 | 必須 | 初期値・自動設定 | キー |
+|---|---|---|---|---|
+| user_id | BIGINT UNSIGNED | ○ | — | PK、FK → users.id |
+| guest_id | BIGINT UNSIGNED | ○ | — | FK → guest_sessions.id |
+
+- `CONSTRAINT fk_guest_signup_links_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- `CONSTRAINT fk_guest_signup_links_guest FOREIGN KEY (guest_id) REFERENCES guest_sessions(id) ON DELETE CASCADE`
+
+### 4.28 `guest_funnel_daily` — 利用開始日別の移行件数
+
+| カラム | 型 | 必須 | 初期値・自動設定 | キー |
+|---|---|---|---|---|
+| started_on | DATE | ○ | — | PK |
+| started | BIGINT UNSIGNED | ○ | — | — |
+| offer_shown | BIGINT UNSIGNED | ○ | — | — |
+| signup_started | BIGINT UNSIGNED | ○ | — | — |
+| registered | BIGINT UNSIGNED | ○ | — | — |
+| transferred | BIGINT UNSIGNED | ○ | — | — |
+
+
+### 4.29 `member_search_interests` — 会員の検索タグ
+
+| カラム | 型 | 必須 | 初期値・自動設定 | キー |
+|---|---|---|---|---|
+| user_id | BIGINT UNSIGNED | ○ | — | PK、FK → users.id |
+| tag_id | BIGINT UNSIGNED | ○ | — | PK、FK → tags.id |
+| seen_on | DATE | ○ | — | — |
+
+- `KEY idx_member_search_interests_tag (tag_id)`
+- `KEY idx_member_search_interests_seen (seen_on)`
+- `CONSTRAINT fk_member_search_interests_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`
+- `CONSTRAINT fk_member_search_interests_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE`
 
 ゲスト側の記録と登録対応はゲスト行に従い削除します。銘柄・タグ・会員を参照する外部キーも親削除時はCASCADEとします。認証後の移行は会員とゲストの行をロックして実行します。ゲストの有効期限は開始から30日で、期限切れと引き継ぎ時に記録を削除し、対象分の件数を日別表に加えます。検索タグは推薦で直近14日間を参照し、古い日付の行を定期削除します。DDLの各列は [guest_schema.sql](../data/guest_schema.sql) と [member_search_interests_schema.sql](../data/member_search_interests_schema.sql) に定義しています。
 
@@ -526,3 +619,8 @@ erDiagram
 2026年10月9日の改訂では現行DDLとコードの19テーブル構成を反映しました。上記の18テーブル・23外部キーは過去確認時点の記録であり、今回の実DB構造の再照合結果としては扱いません。
 
 今後の定義変更時は、この設計書と新規作成SQL・差分SQLを同時に更新します。第6章の改善候補は提案であり、実DBには適用していません。
+
+
+## 9 改版履歴
+
+2026年12月1日：版番号のなかった文書を第0.1版として管理開始。現行DDLの29テーブル・外部キー36本を確認し、ゲスト関連7テーブルの列定義とER関係をMarkdown版にも補完した。実DBへの適用・再照合は今回行っていない。更新時は直前の最新版をコピーし、版番号を0.1ずつ進め、本文・ファイル名・関連資料の参照をそろえる。旧版を削除しない。
