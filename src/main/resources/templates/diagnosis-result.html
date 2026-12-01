@@ -30,7 +30,7 @@
   <p class="auth-alert" role="alert" th:if="${guestError}" th:text="${guestError}"></p>
   <form th:if="${!saved and !guestSaved}" th:action="@{/diagnosis/save-guest}" method="post">
     <input type="hidden" name="resultId" th:value="${resultId}">
-    <p class="muted" th:unless="${guestActive}">ブラウザ保存を始めると、結果や気になる銘柄を<span th:text="${retentionDays}">30</span>日間開けます。Cookieの削除、期限切れ、別のブラウザ・端末では開けません。</p>
+    <p class="muted" th:unless="${guestActive}">ブラウザ保存を始めると、サービス提供期間内で最長<span th:text="${retentionDays}">30</span>日間、結果や気になる銘柄を開けます。サービス終了後、Cookieの削除、期限切れ、別のブラウザ・端末では開けません。<a th:href="@{/about#about-period}">サービスの期間を確認する</a></p>
     <button class="button" type="submit">診断結果をこのブラウザに保存する</button>
     <a th:href="@{/privacy#privacy-guest}">保存と集計について</a>
   </form>
