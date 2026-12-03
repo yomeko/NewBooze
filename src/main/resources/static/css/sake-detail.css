@@ -3,7 +3,6 @@
 .sake-intro { padding: 16px 0; margin-top: 24px; border-bottom: 1px solid var(--line); background: var(--paper); }
 .sake-home-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 0; font-size: .9rem; font-weight: 700; text-underline-offset: 4px; }
 .sake-intro-actions { padding: 20px 0 28px; }
-html:has(.sake-detail-page) { scroll-padding-top: 16px; }
 .sake-heading-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
 .sake-heading-row h1 { flex: 1 1 240px; margin: 0; }
 .sake-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -96,9 +95,9 @@ html:has(.sake-detail-page) { scroll-padding-top: 16px; }
 /* 写真と購入操作を左、商品説明を右に配置する。 */
 .sake-product-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 32px; align-items: start; margin-top: 24px; }
 /* 広い画面では写真と操作をスクロールに追従させる。下の600px以下の指定では通常の配置へ戻す。 */
-.sake-product-sidebar { position: sticky; top: 16px; min-width: 0; }
+.sake-product-sidebar { position: sticky; top: var(--header-clearance); min-width: 0; }
 .sake-product-sidebar .sake-product-photo { margin: 0; }
-.sake-product-sidebar .sake-product-photo img { height: min(420px, max(120px, calc(100dvh - 180px))); }
+.sake-product-sidebar .sake-product-photo img { height: min(420px, max(120px, calc(100dvh - var(--header-clearance) - 80px))); }
 .sake-product-sidebar .sake-header-actions { justify-content: center; margin-top: 16px; }
 .sake-product-details { min-width: 0; }
 .sake-product-details:only-child { grid-column: 1 / -1; }
