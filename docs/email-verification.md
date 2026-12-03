@@ -1,6 +1,6 @@
 # メール認証の起動とGmail SMTP設定
 
-更新日 2026-11-30（過去の検証結果は確認日を分けて記載）
+更新日 2026-12-03（過去の検証結果は確認日を分けて記載）
 
 ## ゲストの記録を引き継ぐ
 
@@ -180,3 +180,38 @@ SMTPの資格情報、受信メール全文、生の認証トークン、会員D
 - JUnitでは59秒／ちょうど60秒の再送境界、24時間の期限、未登録・認証済み・間隔制限時の共通表示、入力検証、CSRF、SMTP例外時の旧リンク・送信時刻の保持を確認した。SMTP例外はMockによる検証であり、実Gmailの障害を起こす試験はしていない。
 - `./gradlew test bootJar`: 全108テスト成功、ビルド成功。再送の単体テスト8件・統合テスト10件を含む。
 - 実メールのトークン・テスト用パスワード・会員データはGitへ追加していない。公開HTTPS環境は引き続き未確認。
+
+## 2026-12-03：WatchGuardのTLS検査があるネットワーク
+
+現ネットワークの `smtp.gmail.com:587` は、Gmail名のサーバー証明書が `WatchGuard_Technologies / Fireware HTTPS Proxy` のCAから発行されている。Java 21では `SSLHandshakeException` → `SunCertPathBuilderException` を確認した。macOSのシステム・ログインキーチェーンには対応するCAが見つからず、管理者配布のCAも手元にない。これは送信元パスワードの誤りが確定した状態ではなく、SMTP認証より前の証明書検証で止まっている状態。
+
+管理者から次の2点を入手する。
+
+- 当該ネットワークのTLS検査で使うCA証明書（PEM形式、公開証明書のみ）。
+- 別途確認できる、そのCA証明書のSHA-256指紋。
+
+取得した証明書の指紋が管理者の案内と一致することを確認し、次のように設定する。ファイル名・送信元・指紋は実際の値へ置き換える。パスワードは非表示のプロンプトで入力する。
+
+```sh
+python3 scripts/configure-gmail.py --email sender@gmail.com \
+  --ca-file /absolute/path/organization-ca.pem \
+  --ca-sha256 管理者から確認した64桁のSHA256指紋
+```
+
+この処理は、指紋一致・CA属性・有効期限を確認した後、証明書検証とホスト名検証を有効にしたTLS接続・SMTP認証を行う。成功時のみGit管理外の `application-local.properties` を更新する。メールは送信しない。
+
+保存する追加設定は次の形で、Spring Bootのメール専用SSL bundleを使う。Java全体やOSの信頼設定は変更しない。STARTTLSは必須のまま、暗黙TLSの有効化は行わない。
+
+```properties
+spring.mail.ssl.bundle=smtp-ca
+spring.mail.ssl.verify-hostname=true
+spring.ssl.bundle.pem.smtp-ca.truststore.certificate=file:/absolute/path/organization-ca.pem
+```
+
+保存後にアプリを再起動する。CA証明書を移動・削除すると読み込めなくなるため、固定の場所に置く。組織外ネットワークへ切り替えるときは、CAオプションなしで設定スクリプトを実行すると、このスクリプトが追加した専用bundle設定を除去し、通常の信頼設定に戻す。
+
+接続時に提示された証明書を自動で信頼登録する処理や、`mail.smtp.ssl.trust=*`、証明書・ホスト名検証の無効化は追加していない。管理者配布CAが未入手のため、現在のネットワークでの実SMTP接続・認証・メール到達は未確認。DB不足を直すSQLとは独立した対応であり、DBへの適用・会員登録はこの作業では行わない。
+
+参照：[WatchGuardのクライアントCA配布](https://www.watchguard.com/help/docs/help-center/en-US/Content/en-us/Fireware/certificates/import_client_cert.html)、[Spring BootのメールSSL bundle設定](https://docs.spring.io/spring-boot/4.1/appendix/application-properties/index.html)。
+
+今回の検証：`python3 -m unittest discover -s scripts/tests -v` の12件が成功。CA指紋不一致・指紋未指定・サーバー証明書の誤指定では、SMTP認証も設定保存も行わないこと、正しいテストCAではメール専用bundleを保存し証明書・ホスト名検証を維持することをオフラインで確認した。実ネットワークでの復旧確認は管理者配布CAの入手待ち。

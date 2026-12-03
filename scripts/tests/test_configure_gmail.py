@@ -1,5 +1,7 @@
 """Offline tests: no SMTP connection or email leaves the test process."""
 
+import hashlib
+import ssl
 import importlib.util
 import os
 from pathlib import Path
@@ -159,6 +161,44 @@ class ConfigureGmailTests(unittest.TestCase):
         self.assertEqual(self.configure(check_only=True), 1)
         self.assertEqual(self.config.read_text(), "keep=true\n")
         self.assertEqual(FakeSMTP.calls[-1], ("login",))
+
+    def ca_certificate(self, is_ca=True):
+        path = self.repository / "organization-ca.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                        "-keyout", str(self.repository / "test-key.pem"), "-out", str(path),
+                        "-days", "2", "-subj", "/CN=SMTP Test CA",
+                        "-addext", "basicConstraints=critical,CA:" + ("TRUE" if is_ca else "FALSE")],
+                       check=True, capture_output=True)
+        fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(path.read_text())).hexdigest()
+        return path, fingerprint
+
+    def test_verified_ca_is_scoped_to_mail_and_keeps_tls_verification(self):
+        path, fingerprint = self.ca_certificate()
+        self.configure(ca_file=path, ca_sha256=fingerprint)
+        props = {key: value for _, key, value in gmail._property_blocks(self.config.read_text()) if key}
+        self.assertEqual(props["spring.mail.ssl.bundle"], "smtp-ca")
+        self.assertEqual(props["spring.ssl.bundle.pem.smtp-ca.truststore.certificate"], path.as_uri())
+        self.assertEqual(props["spring.mail.ssl.verify-hostname"], "true")
+        self.assertNotIn("spring.mail.properties.mail.smtp.ssl.trust", props)
+        self.assertTrue(FakeSMTP.calls[2][1])
+        self.assertEqual(FakeSMTP.calls[2][2], ssl.CERT_REQUIRED)
+
+    def test_missing_or_wrong_ca_fingerprint_never_authenticates_or_writes(self):
+        path, fingerprint = self.ca_certificate()
+        self.config.write_text("keep=true\n")
+        for options in ({"ca_file": path}, {"ca_sha256": fingerprint},
+                        {"ca_file": path, "ca_sha256": "00" * 32}):
+            with self.subTest(options=options), self.assertRaises(gmail.ConfigurationError):
+                self.configure(**options)
+        self.assertEqual(FakeSMTP.calls, [])
+        self.assertEqual(self.config.read_text(), "keep=true\n")
+
+    def test_server_certificate_cannot_be_used_as_ca(self):
+        path, fingerprint = self.ca_certificate(is_ca=False)
+        with self.assertRaises(gmail.ConfigurationError):
+            self.configure(ca_file=path, ca_sha256=fingerprint)
+        self.assertEqual(FakeSMTP.calls, [])
+        self.assertFalse(self.config.exists())
 
     def test_unsafe_existing_base_url_is_replaced_with_local_default(self):
         for invalid in ("http://public.example", "https://user@example.test", "https://example.test/?token=x"):
