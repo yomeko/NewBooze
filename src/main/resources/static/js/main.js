@@ -82,6 +82,21 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('scroll', () => { if (menu.open) positionMenu(); }, { passive: true });
   }
 
+  // URLや入力内容を変えず、スクロール位置だけを先頭へ戻す。
+  const backToTop = document.querySelector('.back-to-top');
+  if (backToTop) {
+    const updateBackToTop = () => { backToTop.hidden = window.scrollY < 300; };
+    window.addEventListener('scroll', updateBackToTop, { passive: true });
+    window.addEventListener('pageshow', updateBackToTop);
+    backToTop.addEventListener('click', () => {
+      // 非表示になるボタンにフォーカスを残さず、ヘッダーの先頭へ戻す。
+      document.querySelector('.site-header .logo')?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    });
+    updateBackToTop();
+  }
+
   const header = document.querySelector('.site-header');
   if (header) {
     // 縮小による高さの変化で切り替えが往復しないよう、閾値を離す。

@@ -1325,3 +1325,12 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 
 .mobile-account-actions a { color: var(--seiran); }
 .search-form input[type="search"] { border-radius: 999px; padding-inline: 18px; }
+
+/* スクロールしたときだけ表示する、ページ内の上部へ戻る操作。 */
+.back-to-top { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 68px; min-height: 68px; padding: 10px; border: 1px solid var(--gold); border-radius: 50%; background: var(--seiran); color: white; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; box-shadow: 0 3px 12px #274a7826; }
+.back-to-top[hidden] { display: none; }
+.back-to-top svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.back-to-top:hover { background: #1d3b63; }
+.back-to-top:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+.site-header:has(.site-menu[open]) .back-to-top { visibility: hidden; }
+@media (max-width: 600px) { .back-to-top { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); min-width: 60px; min-height: 60px; padding: 8px; } }
