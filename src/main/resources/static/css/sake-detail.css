@@ -1,5 +1,5 @@
 /* 日本酒の詳細画面専用の見た目。sake-で始まるクラスを中心に、説明・写真・レビューを配置する。 */
-.sake-detail { max-width: 960px; margin: 0 auto; padding: 32px 24px 72px; overflow-wrap: anywhere; }
+.sake-detail { max-width: 1120px; margin: 0 auto; padding: 32px 24px 72px; overflow-wrap: anywhere; }
 .sake-intro { padding: 16px 0; margin-top: 24px; border-bottom: 1px solid var(--line); background: var(--paper); }
 .sake-home-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 0; font-size: .9rem; font-weight: 700; text-underline-offset: 4px; }
 .sake-intro-actions { padding: 20px 0 28px; }
@@ -107,3 +107,13 @@ html:has(.sake-detail-page) { scroll-padding-top: 16px; }
   .sake-product-layout { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
   .sake-product-sidebar { position: static; }
 }
+
+.sake-food-panel { margin-top: 32px; border-top: 3px solid var(--gold); }
+.sake-food-panel .eyebrow { margin: 0 0 8px; color: var(--seiran); }
+.sake-food-link { display: inline-block; margin-top: 18px; }
+.sake-chips li { background: #e7eeeb; color: #344a43; }
+
+/* 商品写真がない場合は、空の写真列を残さず本文に幅を使う。 */
+.sake-product-layout:not(:has(.sake-product-photo)) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.sake-product-layout:not(:has(.sake-product-photo)) .sake-product-sidebar { position: static; }
+.sake-product-layout:not(:has(.sake-product-photo)) .sake-header-actions { justify-content: flex-end; margin-top: 0; }

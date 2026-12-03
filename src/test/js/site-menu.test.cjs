@@ -41,6 +41,8 @@ test('keyboard activation moves focus into an open hover menu and Escape returns
   toggle.focus();
   toggle.handlers.pointerenter({ pointerType: 'mouse' });
   assert.equal(menu.open, true);
+  assert.equal(menu.style.right, '0px');
+  assert.equal(toggle.attributes['aria-label'], 'メニューを閉じる');
   assert.equal(document.activeElement, toggle);
 
   toggle.handlers.keydown({ key: 'ArrowDown', preventDefault() {} });
@@ -50,5 +52,6 @@ test('keyboard activation moves focus into an open hover menu and Escape returns
   documentEvents.keydown({ key: 'Escape', preventDefault() {} });
   assert.equal(menu.open, false);
   assert.equal(toggle.attributes['aria-expanded'], 'false');
+  assert.equal(toggle.attributes['aria-label'], 'その他のメニューを開く');
   assert.equal(document.activeElement, toggle);
 });

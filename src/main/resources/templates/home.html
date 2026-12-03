@@ -95,8 +95,9 @@
   <section class="section" id="discovery" aria-labelledby="discovery-title">
     <div class="section-heading">
       
-      <h2 id="discovery-title">今日出会う一本と、似ている定番</h2>
-      <p class="lead">ランダムな一本を、身近な比較候補と見比べてみましょう。</p>
+      <p class="eyebrow">SAKE GACHA</p>
+      <h2 id="discovery-title">お酒ガチャ</h2>
+      <p class="lead">今日出会う一本を引いて、似ている定番と見比べてみましょう。</p>
     </div>
     <p th:if="${discovery == null}" class="muted">日本酒の登録を準備しています。登録後に一本をご紹介します。</p>
     <th:block th:if="${discovery != null}">
@@ -129,7 +130,7 @@
       </div>
     </div>
     <p class="muted">登録された味わいタグの近さから選んでいます。実際の味の感じ方には個人差があります。</p>
-    <a class="button" th:href="@{/(draw=${nextDraw})} + '#discovery'">別の一本に出会う ↻</a>
+    <a class="button" th:href="@{/(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
     </th:block>
     <details class="discovery-criteria">
       <summary>メジャー銘柄の選定基準と出典</summary>

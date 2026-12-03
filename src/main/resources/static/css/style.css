@@ -12,10 +12,10 @@
    配色変更時にここだけ直せば済むようにしている */
 :root {
   --ink: #212018;    /* 基本の文字色（黒に近い墨色） */
-  --paper: #f7f2e8;  /* ページ全体の背景色（生成り色） */
-  --cream: #fffdf8;  /* カード・ヘッダー等の背景色 */
-  --red: #a63a2a;    /* アクセントカラー（朱色、ボタンやリンクに使用） */
-  --gold: #bc8b3c;   /* アクセントカラー（金色、ボーダー装飾に使用） */
+  --paper: #f5f0e6;  /* ページ全体の背景色（生成り色） */
+  --cream: #ffffff;  /* カード・ヘッダー等の背景色 */
+  --red: #274a78;    /* 青藍：主要ボタンやリンク */
+  --gold: #c5a46d;   /* アクセントカラー（金色、ボーダー装飾に使用） */
   --line: #ded4c1;   /* 罫線・区切り線の色 */
 }
 
@@ -560,12 +560,14 @@ footer {
 :root {
   --ink: #1c1a16;
   --paper: #f5f0e6;
-  --cream: #fffefa;
-  --red: #922f22;
-  --gold: #9a6c25;
+  --cream: #ffffff;
+  --red: #274a78;
+  --gold: #c5a46d;
   --line: #cfc3b0;
   --muted: #5f594f;
-  --focus: #1769aa;
+  --focus: #274a78;
+  --seiran: #274a78;
+  --sage: #8fa9a0;
 }
 
 html {
@@ -871,12 +873,12 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 
 /* ロゴ・検索・アカウント操作を横並びにする。980px以下では検索欄を2行目へ移す。 */
 .header-main {
-  width: min(100%, 1440px);
+  width: min(100%, 1240px);
   min-height: 78px;
   margin: auto;
   padding: 14px 4%;
   display: grid;
-  grid-template-columns: auto minmax(260px, 620px) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: clamp(18px, 3vw, 38px);
 }
@@ -893,7 +895,7 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 }
 
 .site-header .logo:hover { color: #252827; }
-.site-header .logo-name > span { color: #ef5140; }
+.site-header .logo-name > span { color: #274a78; }
 
 .logo-mark {
   width: 48px;
@@ -909,11 +911,12 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
   gap: 11px;
   padding-left: 15px;
   border: 1px solid #d8dcd9;
-  border-radius: 9px;
-  background: #f5f6f5;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #fff;
 }
 
-.header-search:focus-within { border-color: #d0d558; box-shadow: 0 0 0 3px #d0d5581f; }
+.header-search:focus-within { border-color: var(--seiran); box-shadow: 0 0 0 3px #274a781f; }
 .header-search svg { width: 20px; height: 20px; flex: 0 0 auto; fill: none; stroke: #68716b; stroke-width: 2; }
 .header-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: #252827; }
 .header-search input::placeholder { color: #68716b; }
@@ -921,7 +924,7 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 
 .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; white-space: nowrap; }
 .site-header .header-login { padding: 10px 3px; color: #252827; font-size: 14px; font-weight: 700; }
-.site-header .header-signup { min-height: 42px; display: inline-flex; align-items: center; padding: 0 16px; border: 0; border-radius: 8px; background: #ef5140; color: #fff; font-weight: 700; cursor: pointer; }
+.site-header .header-signup { min-height: 42px; display: inline-flex; align-items: center; padding: 0 16px; border: 0; border-radius: 8px; background: #274a78; color: #fff; font-weight: 700; cursor: pointer; }
 .site-header .nav-logout-form { align-items: center; }
 
 .site-header .main-nav {
@@ -950,7 +953,7 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 
 .site-header .main-nav a:hover { color: #252827; border: 0; }
 .site-header .main-nav a[aria-current="page"] { color: #252827; }
-.site-header .main-nav a[aria-current="page"]::after { content: ''; position: absolute; right: 0; bottom: 0; left: 0; height: 3px; border-radius: 3px 3px 0 0; background: #ef5140; }
+.site-header .main-nav a[aria-current="page"]::after { content: ''; position: absolute; right: 0; bottom: 0; left: 0; height: 3px; border-radius: 3px 3px 0 0; background: #274a78; }
 
 .collection-page { display: grid; align-items: center; }
 .collection-hero { padding: clamp(32px, 6vw, 72px) 5% 24px; text-align: center; }
@@ -1122,10 +1125,10 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .site-menu-close { width: 44px; height: 44px; border: 1px solid #e3e5e3; border-radius: 8px; background: #fff; color: #252827; font-size: 30px; cursor: pointer; }
 .site-menu .site-menu-links { position: static; display: flex; flex-direction: column; align-items: stretch; width: 100%; gap: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .site-menu-links a { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid #e3e5e3; color: #252827; font-size: 15px; overflow-wrap: anywhere; }
-.site-menu-links a > span:last-child { color: #ef5140; font-size: 24px; }
-.site-menu-links a:hover { color: #ef5140; }
+.site-menu-links a > span:last-child { color: #274a78; font-size: 24px; }
+.site-menu-links a:hover { color: #274a78; }
 .site-menu-links .site-menu-divider { margin-top: 24px; border-top: 1px solid #e3e5e3; }
-.menu-toggle:focus-visible, .site-menu-close:focus-visible, .site-menu-links a:focus-visible { outline: 2px solid #ef5140; outline-offset: 3px; }
+.menu-toggle:focus-visible, .site-menu-close:focus-visible, .site-menu-links a:focus-visible { outline: 2px solid #274a78; outline-offset: 3px; }
 @media (max-width: 980px) {
   .site-header .main-nav { display: flex; flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 26px; max-height: none; overflow-x: auto; padding: 0 5%; }
   .site-header .main-nav a { width: auto; flex-shrink: 0; min-height: 48px; text-align: center; }
@@ -1277,3 +1280,45 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
   .publication-details { grid-template-columns: 1fr; gap: 6px; }
   .publication-details dd { margin-bottom: 16px; }
 }
+
+/* 2026-12：指定配色と、画面幅に応じた共通の余白。 */
+.site-header { background: var(--seiran); color: white; }
+.site-header .logo, .site-header .logo:hover, .site-header .logo-name, .site-header .logo-name > span,
+.site-header .header-login, .site-header .menu-toggle { color: white; }
+.site-header .header-signup { background: white; color: var(--seiran); }
+.header-search button { color: var(--seiran); padding-inline: 18px; }
+.nav-overflow, .site-header .main-nav, .nav-scroll-hint, .nav-scroll-button { background: var(--seiran); }
+.site-header .main-nav { max-width: 1240px; margin-inline: auto; flex-wrap: nowrap; gap: clamp(14px, 2vw, 28px); }
+.site-header .main-nav a, .site-header .main-nav a:hover,
+.site-header .main-nav a[aria-current="page"], .nav-scroll-hint, .nav-scroll-button { color: white; }
+.site-header .main-nav a[aria-current="page"]::after { background: var(--gold); }
+.nav-new { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--gold); color: var(--ink); font-size: 10px; letter-spacing: .03em; }
+.site-menu { width: min(360px, 100vw); border-right: 0; border-radius: 0 0 0 16px; box-shadow: -8px 16px 32px #274a7814; }
+.site-menu-panel { padding: 20px 24px max(24px, env(safe-area-inset-bottom)); }
+.site-menu-heading h2 { font-size: 18px; color: var(--seiran); }
+.site-menu-links a { min-height: 56px; font-size: 14px; }
+.site-menu-links a > span:last-child { color: var(--gold); }
+.menu-line { transform-origin: 12px 12px; transition: transform .2s ease; }
+.menu-toggle[aria-expanded="true"] .menu-line-top { transform: rotate(45deg) translateY(4px); }
+.menu-toggle[aria-expanded="true"] .menu-line-bottom { transform: rotate(-45deg) translateY(-4px); }
+.site-header .menu-toggle:focus-visible { outline-color: var(--gold); }
+.home-page > main > .section, .home-page > main > .hero { max-width: 1240px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 48px); }
+.page { padding-inline: clamp(20px, 4vw, 48px); }
+.auth-page { align-items: flex-start; padding-block: clamp(32px, 5vw, 64px); }
+.auth-card { max-width: 560px; }
+.badge, .sake-card .recommendation-reason { background: #e7eeeb; border-color: var(--sage); color: #344a43; }
+#discovery { scroll-margin-top: 190px; }
+@media (max-width: 980px) {
+  .header-main { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+  .site-header .main-nav { gap: 22px; }
+}
+@media (max-width: 400px) {
+  .header-main { padding-inline: 16px; gap: 6px; }
+  .site-header .logo { font-size: 16px; gap: 5px; }
+  .logo-mark { width: 32px; height: 32px; }
+  .site-header .header-signup { padding-inline: 8px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .menu-line { transition: none; } }
+
+.mobile-account-actions a { color: var(--seiran); }
+.search-form input[type="search"] { border-radius: 999px; padding-inline: 18px; }

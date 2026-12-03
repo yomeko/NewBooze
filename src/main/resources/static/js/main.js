@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const positionMenu = () => {
       const bounds = toggle.getBoundingClientRect();
       menu.style.top = `${bounds.bottom}px`;
-      menu.style.right = `${Math.max(12, window.innerWidth - bounds.right)}px`;
+      menu.style.right = '0px';
       menu.style.maxHeight = `calc(100dvh - ${bounds.bottom}px - 12px)`;
     };
     const openMenu = (hover = false) => {
@@ -36,11 +36,13 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       cancelClose();
       toggle.setAttribute('aria-expanded', 'true');
+      toggle.setAttribute('aria-label', 'メニューを閉じる');
     };
     const closeMenu = (restoreFocus = false) => {
       cancelClose();
       menu.close();
       toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'その他のメニューを開く');
       if (restoreFocus) toggle.focus({ preventScroll: true });
     };
     const scheduleClose = () => {
@@ -72,7 +74,10 @@ document.addEventListener('DOMContentLoaded', () => {
     [toggle, menu].forEach(element => element.addEventListener('focusout', event => {
       if (!menu.contains(event.relatedTarget) && !toggle.contains(event.relatedTarget)) scheduleClose();
     }));
-    menu.addEventListener('close', () => toggle.setAttribute('aria-expanded', 'false'));
+    menu.addEventListener('close', () => {
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'その他のメニューを開く');
+    });
     window.addEventListener('resize', () => { if (menu.open) positionMenu(); });
     window.addEventListener('scroll', () => { if (menu.open) positionMenu(); }, { passive: true });
   }
