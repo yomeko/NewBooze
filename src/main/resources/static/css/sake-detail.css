@@ -115,4 +115,4 @@
 /* 商品写真がない場合は、空の写真列を残さず本文に幅を使う。 */
 .sake-product-layout:not(:has(.sake-product-photo)) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .sake-product-layout:not(:has(.sake-product-photo)) .sake-product-sidebar { position: static; }
-.sake-product-layout:not(:has(.sake-product-photo)) .sake-header-actions { justify-content: flex-end; margin-top: 0; }
+.sake-product-layout:not(:has(.sake-product-photo)) .sake-header-actions { justify-content: flex-start; margin-top: 20px; }

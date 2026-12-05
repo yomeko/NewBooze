@@ -36,12 +36,15 @@ public class GuestController {
 
     @GetMapping("/guest")
     public String page(@RequestParam(defaultValue = "") String next, @RequestParam(required = false) Long sakeId,
+                       @RequestParam Map<String, String> query,
                        @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request, Model model) {
         if (principal != null) return "redirect:/mypage";
         String token = GuestAccess.token(request);
         boolean active = guests.isActive(token);
         model.addAttribute("guestActive", active);
         model.addAttribute("retentionDays", GuestAccess.RETENTION_DAYS);
+        model.addAttribute("searchFilters", SakeSearchQuery.parameters(query));
+        model.addAttribute("searchSuffix", SakeSearchQuery.suffix(query));
         if (active) {
             model.addAttribute("hasDiagnosis", guests.latestDiagnosis(token).isPresent());
             model.addAttribute("guestFavorites", guests.favorites(token).stream()
@@ -61,6 +64,7 @@ public class GuestController {
 
     @PostMapping("/guest/start")
     public String start(@RequestParam(defaultValue = "") String next, @RequestParam(required = false) Long sakeId,
+                        @RequestParam Map<String, String> query,
                         @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request,
                         HttpServletResponse response, RedirectAttributes redirect) {
         if (principal != null) return "redirect:/mypage";
@@ -72,12 +76,14 @@ public class GuestController {
         if (saveSake) {
             if (guests.setFavorite(token, sakeId, true)) {
                 redirect.addFlashAttribute("success", "気になる銘柄に保存しました。");
+            } else {
+                redirect.addFlashAttribute("error", "銘柄を保存できませんでした。もう一度お試しください。");
             }
-            return "redirect:/sake/" + sakeId + "#favorite";
+            return "redirect:/sake/" + sakeId + SakeSearchQuery.suffix(query) + "#favorite";
         }
         return switch (next) {
             case "diagnosis" -> "redirect:/diagnosis";
-            case "search" -> "redirect:/search";
+            case "search" -> "redirect:/search" + SakeSearchQuery.suffix(query);
             default -> "redirect:/guest";
         };
     }

@@ -1334,3 +1334,80 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .back-to-top:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
 .site-header:has(.site-menu[open]) .back-to-top { visibility: hidden; }
 @media (max-width: 600px) { .back-to-top { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); min-width: 60px; min-height: 60px; padding: 8px; } }
+
+/* 初心者が候補へ進みやすい検索と、先頭で一本を示す診断結果。 */
+.site-header :is(a, button, input):focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.site-header .site-menu :is(a, button):focus-visible { outline-color: var(--seiran); }
+.member-label { display: inline-block; margin-left: 6px; padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font: 500 10px/1.6 'Zen Kaku Gothic New', sans-serif; white-space: nowrap; vertical-align: middle; }
+.error-page > h1 { font-size: clamp(26px, 4vw, 42px); text-wrap: balance; }
+.search-page, .diagnosis-result-page { max-width: 1240px; margin-inline: auto; }
+.search-page { padding-top: clamp(24px, 4vw, 44px); }
+.search-page h1 { margin-top: 0; }
+.search-page .search-form { display: block; padding: 20px; }
+.search-page .search-options { margin-top: 12px; padding: 0; border: 0; border-top: 1px solid var(--line); background: transparent; }
+.search-page .search-options > summary { padding: 10px 0; border: 0; background: transparent; }
+.search-options summary, .diagnosis-analysis > summary { cursor: pointer; font-weight: 700; color: var(--seiran); padding-block: 10px; }
+.search-advanced { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding-top: 12px; }
+.search-page .search-advanced .search-field { grid-column: auto; align-content: start; }
+.search-page .search-form input, .search-page .search-form select { width: 100%; min-height: 46px; border: 1px solid #b8ad9b; border-radius: 8px; background: white; }
+.search-price-note { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+.search-page .search-actions { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 12px 20px; margin-top: 16px; }
+.search-page .search-actions .button { width: auto; margin: 0; min-width: 120px; }
+.search-results-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.search-results-grid .sake-card { display: flex; flex-direction: column; min-width: 0; padding: 22px; }
+.search-results-grid .sake-card h2 { min-height: 2.9em; font-size: 23px; line-height: 1.45; overflow-wrap: anywhere; }
+.search-results-grid .sake-card > .sake-card-detail-link { margin-top: auto; padding-top: 16px; }
+.card-price { margin: 12px 0 16px; font-size: 14px; }
+.card-price p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 4px 0; }
+.card-price strong { color: var(--seiran); }
+.card-price small { display: block; color: var(--muted); font-size: 11px; }
+.sake-card-image:has(.sake-image-fallback:not([hidden])) { height: 48px; margin-bottom: 12px; }
+.sake-image-fallback { flex-direction: row; gap: 10px; }
+.sake-image-fallback > span { font-size: 22px; }
+.diagnosis-result-page { padding-top: 28px; }
+.diagnosis-result-page > h1 { margin: 8px 0 12px; font-size: clamp(28px, 4vw, 42px); }
+.diagnosis-result-page > .lead { margin: 0 0 20px; }
+.diagnosis-result-page .recommendation-heading { margin: 0 0 16px; }
+.recommendation-heading h2 { margin: 0; font-size: 20px; }
+.diagnosis-result-page .recommendations { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.recommendation-card { min-width: 0; }
+.recommendation-card.featured { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 28px; border: 1px solid var(--gold); border-top: 4px solid var(--gold); }
+.recommendation-summary h3 { margin: 8px 0 12px; font-size: 25px; line-height: 1.4; overflow-wrap: anywhere; }
+.recommendation-card.featured h3 { font-size: clamp(25px, 3vw, 34px); }
+.recommendation-card .recommendation-reason { margin: 12px 0; }
+.recommendation-summary .sake-card-detail-link { display: inline-flex; margin: 6px 0 0; padding: 12px 16px; color: white; }
+.recommendation-summary .recommendation-favorite { margin-top: 12px; }
+.recommendation-comparison { margin-top: 20px; }
+.featured .recommendation-comparison { margin-top: 0; }
+.result-save { margin-top: 28px; padding: 22px; background: var(--cream); border: 1px solid var(--line); border-radius: 8px; }
+.result-save h2 { margin: 0 0 12px; font-size: 20px; }
+.result-save .auth-alert { margin: 0; }
+.result-save .muted { margin-top: 0; }
+.diagnosis-analysis { margin-block: 24px; border-block: 1px solid var(--line); padding-block: 6px; }
+.diagnosis-analysis > section { margin-block: 20px; }
+.diagnosis-analysis .taste-result { padding: 20px; }
+@media (max-width: 980px) {
+  .search-results-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search-advanced { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .site-header .header-main { padding: 10px 16px; min-height: 62px; gap: 8px; }
+  .site-header .header-search { display: none; }
+  .site-header .logo-mark { width: 32px; height: 32px; }
+  .site-header .logo { font-size: 16px; }
+  .site-header .header-actions { gap: 8px; }
+  .site-header .nav-overflow { display: block; padding: 0 12px; }
+  .site-header .main-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 0; overflow: visible; }
+  .site-header .main-nav > a { display: flex; justify-content: center; min-height: 44px; padding-inline: 2px; font-size: 12px; }
+  .site-header .main-nav > :is(.nav-secondary, .nav-home, .nav-gacha), .site-header .nav-scroll-button, .site-header .nav-scroll-hint { display: none; }
+  .search-advanced, .search-results-grid, .diagnosis-result-page .recommendations { grid-template-columns: minmax(0, 1fr); }
+  .search-page .search-form { padding: 16px; }
+  .search-page > .lead { margin-bottom: 12px; font-size: 16px; }
+  .search-page .search-actions { gap: 12px; justify-content: space-between; }
+  .search-page .search-actions a { font-size: 12px; }
+  .search-results-grid .sake-card h2 { min-height: 0; }
+  .recommendation-card.featured { display: block; padding: 20px; }
+  .featured .recommendation-comparison { margin-top: 20px; }
+  .recommendation-summary .sake-card-detail-link { justify-content: center; width: 100%; }
+  .result-save { padding: 18px; }
+}

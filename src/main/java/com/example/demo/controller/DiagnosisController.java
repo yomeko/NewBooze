@@ -9,6 +9,7 @@ import com.example.demo.service.GuestAccess;
 import com.example.demo.service.GuestService;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeInteractionService;
+import com.example.demo.service.SakePageService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.Serial;
@@ -50,14 +51,17 @@ public class DiagnosisController {
     private final GuestService guests;
     private final GuestAccess guestAccess;
     private final SakeCatalogService catalog;
+    private final SakePageService pages;
 
     public DiagnosisController(DiagnosisService diagnosisService, SakeInteractionService interactions,
-                               GuestService guests, GuestAccess guestAccess, SakeCatalogService catalog) {
+                               GuestService guests, GuestAccess guestAccess, SakeCatalogService catalog,
+                               SakePageService pages) {
         this.diagnosisService = diagnosisService;
         this.interactions = interactions;
         this.guests = guests;
         this.guestAccess = guestAccess;
         this.catalog = catalog;
+        this.pages = pages;
     }
 
     /**
@@ -95,7 +99,7 @@ public class DiagnosisController {
     /**
      * 選択肢IDを集計し、ログイン中なら診断履歴と好みの点数を保存する。
      * 表示用の結果はセッションに置き、再読み込みでフォームを再送しないようGETへ移動する。
-     * 集計結果が空なら、回答を選び直せるよう質問画面へ戻す。
+     * 中立回答だけの場合も完了し、好みを断定しない候補一覧を表示する。
      */
     @PostMapping("/diagnosis/result")
     public String submit(@RequestParam(name = "choice", required = false) List<Long> choices,
@@ -107,8 +111,6 @@ public class DiagnosisController {
         }
         Long loginUserId = principal != null ? principal.getUserId() : null;
         Map<String, Integer> preferences = diagnosisService.aggregateAndPersist(choices, loginUserId);
-
-        if (preferences.isEmpty()) return "redirect:/diagnosis";
 
         var now = LocalDateTime.now(SITE_ZONE);
         String token = principal == null ? GuestAccess.token(request) : null;
@@ -147,6 +149,8 @@ public class DiagnosisController {
         model.addAttribute("tendencies", TastePresentation.tendencies(preferences));
         model.addAttribute("answers", result.answers());
         model.addAttribute("recommendations", recommendations);
+        model.addAttribute("hasPreferences", preferences.values().stream().anyMatch(score -> score > 0));
+        model.addAttribute("cardPrices", pages.cardPrices(recommendations.stream().map(item -> item.sake()).toList()));
         model.addAttribute("saved", loginUserId != null);
         model.addAttribute("guestActive", guestActive);
         model.addAttribute("guestSaved", guestActive && result.guestMarker() != null);

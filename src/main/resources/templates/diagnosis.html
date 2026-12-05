@@ -18,7 +18,8 @@
 <main class="section page diagnosis">
   
   <h1>日本酒診断</h1>
-  <p class="lead" th:text="|専門知識は必要ありません。回答に合わせて質問が分かれます。全${questionCount}問に答えて、今のあなたに合いそうな日本酒を見つけましょう。|"></p>
+  <p class="lead" th:text="|普段の飲み物の好みで答えられます。回答に合わせて最大${questionCount}問で、気になる一本を見つけましょう。|"></p>
+  <p class="muted">迷ったときは「まだわからない・どちらでもよい」を選べます。その回答から好みを決めつけることはありません。</p>
   <p class="muted" sec:authorize="isAuthenticated()">結果とおすすめは今回の回答から作ります。保存済みの好みは、今回出た特徴の点数だけを更新し、今回出なかった過去の特徴は残します。マイページでは、これまでに保存された傾向を確認できます。</p>
   <p class="muted" sec:authorize="isAnonymous()" th:if="${guestActive}">結果は<a th:href="@{/guest}">このブラウザの記録</a>に最大30件まで保存します。上限後も結果の確認と好みカードの画像保存を利用できます。</p>
   <p class="muted" sec:authorize="isAnonymous()" th:unless="${guestActive}">登録なしで診断できます。結果を残したいときは、結果画面からブラウザに保存できます。</p>
@@ -27,7 +28,7 @@
   <form method="post" th:action="@{/diagnosis/result}" id="diagnosis-form" th:data-question-count="${questionCount}">
     <!-- 進捗を文字とバーで表示する。aria-liveで、質問が進んだことを読み上げにも伝える。 -->
     <div class="quiz-progress">
-      <p id="quiz-position" role="status" aria-live="polite" aria-atomic="true" th:text="|全${questionCount}問中 1問目|">全6問中 1問目</p>
+      <p id="quiz-position" role="status" aria-live="polite" aria-atomic="true" th:text="|1問目（最大${questionCount}問）|">1問目（最大6問）</p>
       <progress id="quiz-progress" value="1" th:max="${questionCount}" aria-labelledby="quiz-position"></progress>
     </div>
     <!-- th:eachで質問を1つずつ繰り返す。state.indexは0から始まる順番で、質問ごとの入力名に使う。 -->

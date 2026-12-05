@@ -40,6 +40,7 @@ INSERT INTO diagnosis_questions (question_text, sort_order) VALUES
 
 -- --- 3. 診断選択肢 ---
 -- Q1: まず、気分に近い一杯は？
+-- 共通問の中立回答は、このSQLと分岐SQLの後にdiagnosis_neutral_choices.sqlで追加する。
 INSERT INTO diagnosis_choices (question_id, choice_text)
 SELECT id, '果物のように華やかな香り' FROM diagnosis_questions WHERE question_text = 'まず、気分に近い一杯は？';
 INSERT INTO diagnosis_choices (question_id, choice_text)

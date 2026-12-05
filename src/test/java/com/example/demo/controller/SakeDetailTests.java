@@ -128,21 +128,70 @@ class SakeDetailTests {
                 .andExpect(content().string(not(containsString("参考価格：0円"))));
     }
 
-    // 写真・購入先・お気に入りが同じ商品操作欄に配置されることを確認する。
-    @Test void purchaseAndFavoriteStayInsideProductSidebar() throws Exception {
+    @Test void purchaseAndFavoriteFollowTheProductNameWhenThereIsNoPhoto() throws Exception {
+        jdbc.update("UPDATE sake SET image_url = NULL WHERE id = 1");
         for (var request : java.util.List.of(get("/sake/1"), get("/sake/1").with(user(account())))) {
             String html = mvc.perform(request).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(html.indexOf("id=\"sake-name\""))
+                    .isLessThan(html.indexOf("class=\"sake-header-actions\""));
+            assertThat(html).contains("sake-favorite", "/sake/1/outbound/purchase")
+                    .doesNotContain("class=\"sake-product-sidebar\"");
+        }
+    }
+
+    @Test void firstGuestSaveRetainsFiltersAcrossTheConsentFormAndSave() throws Exception {
+        var filters = new org.springframework.util.LinkedMultiValueMap<String, String>();
+        filters.add("keyword", "純米+A&B");
+        filters.add("taste", "フルーティー");
+        filters.add("priceRange", "1500-2999");
+        filters.add("sort", "priceAsc");
+        filters.add("page", "1");
+        String query = SakeSearchQuery.suffix(filters.toSingleValueMap());
+        String entry = mvc.perform(get("/guest").param("next", "sake").param("sakeId", "1").params(filters))
+                .andExpect(status().isOk()).andExpect(model().attribute("searchFilters", filters.toSingleValueMap()))
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-            int start = html.indexOf("<div class=\"sake-product-sidebar\"");
-            int end = html.indexOf("<div class=\"sake-product-details\"");
-            assertThat(start).isGreaterThanOrEqualTo(0);
-            assertThat(end).isGreaterThan(start);
-            String sidebar = html.substring(start, end);
-            assertThat(sidebar).contains("sake-header-actions", "sake-favorite",
-                    "/sake/1/outbound/purchase");
-            assertThat(sidebar.indexOf("sake-favorite"))
-                    .isLessThan(sidebar.indexOf("/sake/1/outbound/purchase"));
-            assertThat(html).doesNotContain("sake-purchase-bar");
+        assertThat(entry).contains("name=\"keyword\" value=\"純米+A&amp;B\"", "name=\"page\" value=\"1\"");
+        mvc.perform(post("/guest/start").param("next", "sake").param("sakeId", "1").params(filters))
+                .andExpect(status().isForbidden());
+        var saved = mvc.perform(post("/guest/start").with(csrf()).param("next", "sake").param("sakeId", "1").params(filters))
+                .andExpect(redirectedUrl("/sake/1" + query + "#favorite")).andReturn();
+        var cookie = saved.getResponse().getCookie(GuestAccess.COOKIE_NAME);
+        assertThat(guests.isFavorite(cookie.getValue(), 1)).isTrue();
+        mvc.perform(get("/sake/1").cookie(cookie).params(filters))
+                .andExpect(model().attribute("backUrl", "/search" + query + "#search-results"));
+    }
+
+    @Test void loginExplainsTheRequestedMemberPageAndOffersPublicAlternatives() throws Exception {
+        for (String path : java.util.List.of("/pairings", "/ranking", "/goods")) {
+            var requested = mvc.perform(get(path)).andExpect(redirectedUrl("/login")).andReturn();
+            mvc.perform(get("/login").session((org.springframework.mock.web.MockHttpSession) requested.getRequest().getSession(false)))
+                    .andExpect(status().isOk()).andExpect(model().attributeExists("loginPurpose"))
+                    .andExpect(content().string(containsString("会員向けのページです。ログインすると、続きから確認できます。")))
+                    .andExpect(content().string(containsString("初心者ガイド")));
+        }
+    }
+
+    @Test void cardsShowCapacityAndPriceAndLabelUnknownCapacity() throws Exception {
+        mvc.perform(get("/search")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("720ml")))
+                .andExpect(content().string(containsString("2,475円（税込）")))
+                .andExpect(content().string(containsString("容量未確認")))
+                .andExpect(content().string(containsString("標準順")));
+    }
+
+    @Test void anonymousErrorDispatchShowsRecoveryLinksWithoutLoginOrExceptionDetails() throws Exception {
+        for (int code : new int[]{404, 500}) {
+            mvc.perform(get("/error").accept(org.springframework.http.MediaType.TEXT_HTML)
+                            .with(request -> { request.setDispatcherType(jakarta.servlet.DispatcherType.ERROR); return request; })
+                            .requestAttr(jakarta.servlet.RequestDispatcher.ERROR_STATUS_CODE, code)
+                            .requestAttr(jakarta.servlet.RequestDispatcher.ERROR_REQUEST_URI, "/sake/999999999")
+                            .requestAttr(jakarta.servlet.RequestDispatcher.ERROR_EXCEPTION,
+                                    new IllegalStateException("private-error-details")))
+                    .andExpect(status().is(code))
+                    .andExpect(content().string(containsString("日本酒をさがす")))
+                    .andExpect(content().string(containsString("トップページへ戻る")))
+                    .andExpect(content().string(not(containsString("private-error-details"))));
         }
     }
 

@@ -295,7 +295,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // 写真未登録・読み込み失敗でも同じ大きさの比較カードを保つ。
+  // 読み込み失敗時は案内へ切り替え、写真のない枠をコンパクトにする。
   document.querySelectorAll('.sake-card-image img').forEach(img => {
     const fallback = () => {
       img.hidden = true;
@@ -315,7 +315,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const position = document.querySelector('#quiz-position');
   const progress = document.querySelector('#quiz-progress');
   let route = questions;
-  const total = Number(form.dataset?.questionCount) || questions.length;
+  const parentChoices = new Set(questions.map(question => question.dataset?.conditionChoice).filter(Boolean));
+  const parentQuestions = questions.filter(question =>
+    [...question.querySelectorAll('input[type="radio"]')].some(radio => parentChoices.has(radio.value)));
   const updateRoute = () => {
     const selected = new Set();
     route = questions.filter(question => {
@@ -383,7 +385,10 @@ document.addEventListener('DOMContentLoaded', () => {
       question.classList.toggle('active', question === route[step]);
       question.hidden = question !== route[step];
     });
-    position.textContent = `全${total}問中 ${step + 1}問目`;
+    // 「まだわからない」には掘り下げを出さず、残りの質問数も実際の経路に合わせる。
+    const pendingParents = parentQuestions.filter(question => !question.querySelector('input[type="radio"]:checked')).length;
+    const total = route.length + pendingParents;
+    position.textContent = pendingParents ? `${step + 1}問目（最大${total}問）` : `全${total}問中 ${step + 1}問目`;
     progress.max = total;
     progress.value = step + 1;
     back.disabled = step === 0 || submitted;

@@ -21,6 +21,10 @@
         <p class="eyebrow">WELCOME BACK</p>
         <h1>ログイン</h1>
         <p class="auth-sub">アカウントにログインして、好み診断の結果やお気に入りを見る。</p>
+        <div class="auth-alert" th:if="${loginPurpose != null}" role="status">
+            <p th:text="|${loginPurpose}は会員向けのページです。ログインすると、続きから確認できます。|"></p>
+            <p>登録せずに使う場合は、<a th:href="@{/search}">日本酒の検索</a>や<a th:href="@{/guide}">初心者ガイド</a>をご利用ください。</p>
+        </div>
 
         <!-- Spring Securityがログイン失敗時に /login?error を付けてリダイレクトしてくる -->
         <p class="auth-alert" th:if="${param.error}">

@@ -15,33 +15,17 @@
 <body class="sake-detail-page">
 <header th:replace="~{fragments/site-header :: siteHeader('search')}"></header>
 <main class="sake-detail" th:with="searchSuffix=${searchQuery.isEmpty() ? '' : '?' + searchQuery}, searchExtra=${searchQuery.isEmpty() ? '' : '&amp;' + searchQuery}">
-  <a class="back" th:href="@{/search} + ${searchQuery.isEmpty() ? '' : searchSuffix + '#search-results'}"
-     th:text="${searchQuery.isEmpty() ? '← 日本酒をさがす' : '← 検索結果に戻る'}">← 日本酒をさがす</a>
+  <a class="back" th:href="${backUrl}" th:text="${backLabel}">← 日本酒をさがす</a>
   <p class="sake-message" role="status" th:if="${success}" th:text="${success}"></p>
   <p class="sake-message sake-error" role="alert" th:if="${error}" th:text="${error}"></p>
   <div class="sake-product-layout">
-  <div class="sake-product-sidebar">
+  <div class="sake-product-sidebar" th:if="${!#strings.isEmpty(sake.imageUrl)}">
   <!-- imageUrlは公開利用を確認した写真のみ。未登録・未確認なら写真欄を省略する。 -->
   <figure class="sake-product-photo" th:if="${!#strings.isEmpty(sake.imageUrl)}">
     <img th:src="${sake.imageUrl}" th:alt="|${sake.name}の商品写真|" width="480" height="480" decoding="async" referrerpolicy="no-referrer">
   </figure>
     <!-- 写真とお気に入り・購入リンクをまとめて追従させる。 -->
-      <div class="sake-header-actions">
-        <!-- ログイン中だけお気に入りを変更できる。selectedには現在の登録状態を反転した値を送る。 -->
-        <form sec:authorize="isAuthenticated()" th:action="@{/mypage/sake/{id}/favorite(id=${sake.id})} + ${searchSuffix}" method="post">
-          <input type="hidden" name="selected" th:value="${!favorite}">
-          <button id="favorite" class="button sake-favorite" type="submit" th:attr="aria-pressed=${favorite},aria-label=${favorite ? 'お気に入り登録済み（解除）' : 'お気に入りに追加'},title=${favorite ? 'お気に入り登録済み（解除）' : 'お気に入りに追加'}"><span aria-hidden="true" th:text="${favorite ? '♥' : '♡'}"></span></button>
-        </form>
-        <form th:if="${guestActive}" th:action="@{/guest/sake/{id}/favorite(id=${sake.id})} + ${searchSuffix}" method="post">
-          <input type="hidden" name="selected" th:value="${!favorite}">
-          <button id="favorite" class="button sake-favorite" type="submit" th:attr="aria-label=${favorite ? '気になる銘柄から外す' : '気になる銘柄に保存'},title=${favorite ? '気になる銘柄から外す' : '気になる銘柄に保存'}"><span aria-hidden="true" th:text="${favorite ? '♥' : '♡'}"></span></button>
-        </form>
-        <a sec:authorize="isAnonymous()" th:unless="${guestActive}" id="favorite" class="button sake-favorite" th:href="@{/guest(next='sake',sakeId=${sake.id})}" aria-label="登録せず、この銘柄を保存する" title="登録せず、この銘柄を保存する"><span aria-hidden="true">♡</span></a>
-        <!-- 公式の購入リンクを優先し、なければ公式URLを使用する。URLがない場合は非表示。 -->
-        <th:block th:with="officialLinks=${page.purchaseLinks.?[official]}, purchaseUrl=${#lists.isEmpty(officialLinks) ? page.officialUrl : officialLinks[0].url}">
-          <a class="button primary" th:if="${!#strings.isEmpty(purchaseUrl)}" th:href="@{/sake/{id}/outbound/purchase(id=${sake.id})}" target="_blank" rel="noopener noreferrer nofollow">購入先を見る<span aria-hidden="true"> ↗</span><span class="visually-hidden">（公式サイトを新しいタブで開く）</span></a>
-        </th:block>
-      </div>
+      <div th:replace="~{fragments/sake-actions :: actions}"></div>
   </div>
   <div class="sake-product-details">
   <section class="sake-intro" aria-labelledby="sake-name">
@@ -52,6 +36,7 @@
     </div>
     <p class="sake-introduction" th:if="${!#strings.isEmpty(page.introduction)}" th:text="${page.introduction}"></p>
   </section>
+  <th:block th:if="${#strings.isEmpty(sake.imageUrl)}"><div th:replace="~{fragments/sake-actions :: actions}"></div></th:block>
   <div class="sake-intro-actions">
     <p th:if="${publicReviews.total > 0}"><a href="#public-reviews" th:text="|★ ${#numbers.formatDecimal(publicReviews.average, 1, 1)} / 5（${publicReviews.total}件の評価）|"></a></p>
     <div class="sake-actions">
@@ -116,7 +101,7 @@
     <h2 id="sake-food-title">このお酒に合わせるおつまみ</h2>
     <ul class="sake-list" th:if="${!#lists.isEmpty(page.food)}"><li th:each="item : ${page.food}" th:text="${item}"></li></ul>
     <p class="sake-note" th:if="${#lists.isEmpty(page.food)}">この銘柄の料理例は、まだ登録されていません。</p>
-    <a class="sake-food-link" th:href="@{/pairings#pairings-food}">味わいに合わせたおつまみの選び方を見る →</a>
+    <a class="sake-food-link" th:href="@{/pairings#pairings-food}">味わいに合わせたおつまみの選び方を見る <span sec:authorize="isAnonymous()" class="member-label">会員限定</span> →</a>
   </section>
 
   <!-- 公開設定のレビューだけを表示する。並び順とページ情報もサービス側で計算した値を使う。 -->

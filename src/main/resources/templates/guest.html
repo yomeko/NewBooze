@@ -19,11 +19,12 @@
     <p th:if="${selectedSake != null}" th:text="|「${selectedSake.name}」を気になる銘柄に保存します。|"></p>
     <form class="actions" method="post" th:action="@{/guest/start}">
       <input type="hidden" name="next" th:value="${next}">
+      <input th:each="filter : ${searchFilters}" type="hidden" th:name="${filter.key}" th:value="${filter.value}">
       <input th:if="${selectedSake != null}" type="hidden" name="sakeId" th:value="${selectedSake.id}">
       <button class="button primary" type="submit" th:text="${selectedSake != null ? 'この銘柄を保存する' : (next == 'search' ? 'ブラウザ保存を始めて検索する' : 'ブラウザ保存を始めて診断する')}">ブラウザ保存を始める</button>
-      <a th:if="${selectedSake != null}" class="button" th:href="@{/sake/{id}(id=${selectedSake.id})}">銘柄に戻る</a>
+      <a th:if="${selectedSake != null}" class="button" th:href="@{/sake/{id}(id=${selectedSake.id})} + ${searchSuffix}">銘柄に戻る</a>
       <a th:if="${selectedSake == null and next == 'diagnosis'}" class="button" th:href="@{/diagnosis}">診断だけ試す</a>
-      <a th:if="${selectedSake == null and next == 'search'}" class="button" th:href="@{/search}">検索だけ試す</a>
+      <a th:if="${selectedSake == null and next == 'search'}" class="button" th:href="@{/search} + ${searchSuffix}">検索だけ試す</a>
     </form>
   </th:block>
   <th:block th:if="${guestActive}">

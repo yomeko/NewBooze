@@ -40,7 +40,20 @@ public class AuthController {
      * フォームから届くPOST /loginのパスワード確認はSecurityConfigの設定に従って処理される。
      */
     @GetMapping("/login")
-    public String loginForm() {
+    public String loginForm(HttpServletRequest request, Model model) {
+        var session = request.getSession(false);
+        if (session != null && session.getAttribute("SPRING_SECURITY_SAVED_REQUEST")
+                instanceof org.springframework.security.web.savedrequest.DefaultSavedRequest saved) {
+            String path = saved.getRequestURI().substring(request.getContextPath().length());
+            String purpose = switch (path) {
+                case "/ranking" -> "ランキング";
+                case "/pairings" -> "おつまみ・酒器のガイド";
+                case "/goods" -> "関連商品";
+                case "/posts" -> "飲酒投稿";
+                default -> path.startsWith("/mypage/") || path.equals("/mypage") ? "記録・会員機能" : null;
+            };
+            model.addAttribute("loginPurpose", purpose);
+        }
         return "auth/login";
     }
 

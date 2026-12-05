@@ -112,6 +112,8 @@ public class SakeSearchController {
                 : catalogService.search(keyword, name, type, minPrice, maxPrice, taste, sort, page, profile);
         model.addAttribute("result", result);
         model.addAttribute("guestEntry", principal == null && !guestActive);
+        model.addAttribute("personalized", profile != null && profile.hasSignals());
+        model.addAttribute("cardPrices", pages.cardPrices(result.content()));
         model.addAttribute("searchQuery", SakeSearchQuery.encoded(SakeSearchQuery.parameters(Map.of(
                 "keyword", keyword, "name", name, "type", type, "taste", taste,
                 "priceRange", priceRange, "sort", sort, "page", Integer.toString(result.pageNumber())))));
@@ -147,6 +149,9 @@ public class SakeSearchController {
         var searchFilters = SakeSearchQuery.parameters(request);
         model.addAttribute("searchFilters", searchFilters);
         model.addAttribute("searchQuery", SakeSearchQuery.encoded(searchFilters));
+        model.addAttribute("backUrl", SakeSearchQuery.backUrl(request, id));
+        model.addAttribute("backLabel", "diagnosis".equals(searchFilters.get("from")) ? "← 診断結果に戻る"
+                : searchFilters.isEmpty() ? "← 日本酒をさがす" : "← 検索結果に戻る");
         model.addAttribute("sake", sake);
         model.addAttribute("sakeTags", sake.tagScores().entrySet().stream()
                 .filter(tag -> tag.getValue() > 0)

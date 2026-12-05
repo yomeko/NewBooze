@@ -54,6 +54,22 @@ public class SakePageService {
         return fallbackPage(sake);
     }
 
+    /** 一覧の容量・掲載価格は、表示対象の紹介情報だけを一括取得して作る。 */
+    public Map<Long, List<SakePage.Price>> cardPrices(List<Sake> catalog) {
+        if (catalog.isEmpty()) return Map.of();
+        Map<Long, SakePage> saved = new LinkedHashMap<>();
+        if (jdbc != null) {
+            new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(
+                    "SELECT sake_id, detail_json FROM sake_page_details WHERE sake_id IN (:ids)",
+                    Map.of("ids", catalog.stream().map(Sake::id).toList()),
+                    (org.springframework.jdbc.core.RowCallbackHandler) row -> saved.put(row.getLong("sake_id"),
+                            mapper.readValue(row.getString("detail_json"), SakePage.class)));
+        }
+        Map<Long, List<SakePage.Price>> prices = new LinkedHashMap<>();
+        catalog.forEach(sake -> prices.put(sake.id(), saved.getOrDefault(sake.id(), fallbackPage(sake)).prices()));
+        return Map.copyOf(prices);
+    }
+
     /** 特集では全登録銘柄を扱うため、管理画面で保存した紹介情報を一括取得する。 */
     public List<SakePage> pagesForCatalog(List<Sake> catalog) {
         if (catalog.isEmpty()) return List.of();

@@ -10,7 +10,7 @@ function setup(branching = false) {
   const element = () => ({ disabled: false, handlers: {}, addEventListener(type, fn) { this.handlers[type] = fn; }, focus() {}, classList: { toggle() {} } });
   const questions = Array.from({ length: branching ? 10 : 4 }, (_, index) => {
     const answer = { disabled: true, value: '' };
-    const radios = [0, 1].map(option => Object.assign(element(), { value: `${index * 2 + option + 1}`, checked: false }));
+    const radios = [0, 1, 2].map(option => Object.assign(element(), { value: option === 2 ? `neutral-${index}` : `${index * 2 + option + 1}`, checked: false }));
     return Object.assign(element(), { answer, radios, dataset: branching && index >= 4 ? { conditionChoice: String([1, 2, 1, 7, 8, 7][index - 4]) } : {},
       querySelector(selector) {
         if (selector.includes(':checked')) return radios.find(r => r.checked);
@@ -131,7 +131,7 @@ test('all four answers submit only on the explicit final action and prevent dupl
 
 test('branches show only matching follow-ups and switching a parent clears the abandoned answer', () => {
   const quiz = setup(true);
-  assert.equal(quiz.position, '全6問中 1問目');
+  assert.equal(quiz.position, '1問目（最大6問）');
   quiz.choose(0);
   quiz.next();
   assert.equal(quiz.questions[1].hidden, false);
@@ -150,4 +150,25 @@ test('branches show only matching follow-ups and switching a parent clears the a
   quiz.choose(6);
   assert.equal(quiz.next(), true);
   assert.equal(quiz.questions.filter(q => !q.answer.disabled).length, 6);
+});
+
+
+test('neutral parents skip follow-ups, clear abandoned answers and finish with four answers', () => {
+  const quiz = setup(true);
+  quiz.choose(0); quiz.next();
+  quiz.choose(1); quiz.back();
+  quiz.choose(0, 2);
+  assert.equal(quiz.questions[1].answer.disabled, true);
+  assert.equal(quiz.questions[2].answer.disabled, true);
+  assert.equal(quiz.position, '1問目（最大5問）');
+  quiz.next();
+  assert.equal(quiz.questions[3].hidden, false);
+  quiz.choose(3, 2); quiz.next();
+  quiz.choose(4, 2); quiz.next();
+  quiz.choose(5, 2);
+  assert.equal(quiz.position, '全4問中 4問目');
+  assert.equal(quiz.controls['#quiz-progress'].max, 4);
+  assert.equal(quiz.controls['#quiz-next'].textContent, '診断結果を見る');
+  assert.equal(quiz.next(), true);
+  assert.equal(quiz.questions.filter(q => !q.answer.disabled).length, 4);
 });

@@ -78,7 +78,7 @@ class DiagnosisTests {
     // 診断画面に質問の進捗と戻る・次への操作が出ることを確認する。
     @Test void quizRendersProgressAndExplicitNavigation() throws Exception {
         mvc.perform(get("/diagnosis")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("全6問中 1問目")))
+                .andExpect(content().string(containsString("1問目（最大6問）")))
                 .andExpect(content().string(containsString("id=\"quiz-back\"")))
                 .andExpect(content().string(containsString("id=\"quiz-next\"")));
     }
@@ -194,7 +194,7 @@ class DiagnosisTests {
                 .andExpect(redirectedUrl("/diagnosis"));
     }
 
-    @Test void allNineBranchCombinationsHaveSixValidAnswers() {
+    @Test void allBranchCombinationsAcceptOnlyTheirFourToSixAnswers() {
         var bank = diagnosis.questions();
         var core = bank.stream().filter(q -> q.conditionChoiceId() == null).toList();
         org.junit.jupiter.api.Assertions.assertEquals(10, bank.size());
@@ -204,7 +204,8 @@ class DiagnosisTests {
                         first.id(), core.get(1).choices().getFirst().id(), core.get(2).choices().getFirst().id(), sweet.id()));
                 bank.stream().filter(q -> q.conditionChoiceId() != null && selected.contains(q.conditionChoiceId()))
                         .forEach(q -> selected.add(q.choices().getLast().id()));
-                org.junit.jupiter.api.Assertions.assertEquals(6, selected.size());
+                org.junit.jupiter.api.Assertions.assertEquals(4 + (first.text().startsWith("まだわからない") ? 0 : 1)
+                        + (sweet.text().startsWith("まだわからない") ? 0 : 1), selected.size());
                 org.junit.jupiter.api.Assertions.assertTrue(diagnosis.validAnswers(selected));
                 var incomplete = new java.util.ArrayList<>(selected);
                 incomplete.removeLast();
@@ -214,6 +215,63 @@ class DiagnosisTests {
                 org.junit.jupiter.api.Assertions.assertFalse(diagnosis.validAnswers(duplicate));
             }
         }
+    }
+
+
+    @Test void neutralCoreAnswersCompleteWithoutInventingATasteAndCanBeSaved() throws Exception {
+        var choices = diagnosis.questions().stream().filter(q -> q.conditionChoiceId() == null)
+                .map(q -> q.choices().stream().filter(c -> c.text().startsWith("まだわからない")).findFirst().orElseThrow().id())
+                .toList();
+        assertEquals(4, choices.size());
+        org.junit.jupiter.api.Assertions.assertTrue(diagnosis.validAnswers(choices));
+        org.junit.jupiter.api.Assertions.assertTrue(diagnosis.aggregateAndPersist(choices, null).isEmpty());
+        String token = guests.start(null, false);
+        var cookie = new Cookie(GuestAccess.COOKIE_NAME, token);
+        var submitted = mvc.perform(post("/diagnosis/result").cookie(cookie).with(csrf())
+                        .param("choice", choices.stream().map(String::valueOf).toArray(String[]::new)))
+                .andExpect(redirectedUrlPattern("/diagnosis/result?resultId=*")).andReturn();
+        mvc.perform(openResult(submitted).cookie(cookie)).andExpect(status().isOk())
+                .andExpect(model().attribute("hasPreferences", false))
+                .andExpect(content().string(containsString("比べて選ぶ候補")))
+                .andExpect(content().string(containsString("今回は味わいの傾向を絞りませんでした")))
+                .andExpect(content().string(not(containsString("味わい4象限。あなたの好み"))));
+        org.junit.jupiter.api.Assertions.assertTrue(guests.latestDiagnosis(token).orElseThrow().preferences().isEmpty());
+        assertEquals(choices, guests.latestDiagnosis(token).orElseThrow().choices());
+    }
+
+    @Test void recommendationsComeBeforeStorageAndAnalysisAndDetailReturnsToTheSameResult() throws Exception {
+        var choices = firstChoiceRoute();
+        var submitted = mvc.perform(post("/diagnosis/result").with(csrf())
+                .param("choice", choices.stream().map(String::valueOf).toArray(String[]::new))).andReturn();
+        String html = mvc.perform(openResult(submitted)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(html.indexOf("id=\"diagnosis-recommendations\""))
+                .isLessThan(html.indexOf("class=\"result-save\""))
+                .isLessThan(html.indexOf("class=\"diagnosis-analysis\""));
+        org.assertj.core.api.Assertions.assertThat(html).contains("from=diagnosis&amp;resultId=", "720ml", "円（税込）");
+        String resultId = UriComponentsBuilder.fromUriString(submitted.getResponse().getRedirectedUrl())
+                .build().getQueryParams().getFirst("resultId");
+        long sakeId = diagnosis.recommend(diagnosis.aggregateAndPersist(choices, null)).getFirst().sake().id();
+        mvc.perform(get("/sake/" + sakeId).session((MockHttpSession) submitted.getRequest().getSession(false))
+                        .param("from", "diagnosis").param("resultId", resultId))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("backUrl", "/diagnosis/result?resultId=" + resultId + "#diagnosis-sake-" + sakeId))
+                .andExpect(content().string(containsString("← 診断結果に戻る")));
+    }
+
+    @Test void neutralMemberAnswersPreservePastPreferencesAndExplainThatNoTasteScoreWasAdded() throws Exception {
+        var member = account();
+        jdbc.update("INSERT INTO user_preferences (user_id, tag_id, score) VALUES (?, 1, 9)", member.getUserId());
+        var choices = diagnosis.questions().stream().filter(q -> q.conditionChoiceId() == null)
+                .map(q -> q.choices().stream().filter(c -> c.text().startsWith("まだわからない")).findFirst().orElseThrow().id())
+                .map(String::valueOf).toArray(String[]::new);
+        var submitted = mvc.perform(post("/diagnosis/result").with(user(member)).with(csrf()).param("choice", choices))
+                .andExpect(redirectedUrlPattern("/diagnosis/result?resultId=*")).andReturn();
+        mvc.perform(openResult(submitted).with(user(member))).andExpect(status().isOk())
+                .andExpect(model().attribute("hasPreferences", false))
+                .andExpect(content().string(containsString("好みの点数は追加していません。")));
+        assertEquals(9, jdbc.queryForObject("SELECT score FROM user_preferences WHERE user_id = ? AND tag_id = 1",
+                Integer.class, member.getUserId()));
     }
 
     @Test void rejectsAnswersFromEveryBranch() throws Exception {

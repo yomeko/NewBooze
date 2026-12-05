@@ -82,7 +82,7 @@ public class DiagnosisService {
                     if (parent != null && condition == null) throw new IllegalStateException("分岐元の回答がありません");
                     List<DiagnosisChoiceView> choices = choiceRepository.findByQuestionId(q.getId()).stream()
                             .sorted(Comparator.comparing(DiagnosisChoice::getId))
-                            .map(c -> new DiagnosisChoiceView(c.getId(), c.getChoiceText())).toList();
+                            .map(c -> new DiagnosisChoiceView(c.getId(), choiceLabel(c.getChoiceText()))).toList();
                     return new DiagnosisQuestionView(q.getId(), q.getQuestionText(), choices, condition);
                 }).toList();
     }
@@ -95,6 +95,20 @@ public class DiagnosisService {
             "甘みのある飲み物なら、どちらが好み？", "やさしい甘みが好き",
             "甘さ控えめの飲み物なら、どちらが好み？", "甘すぎないバランス派",
             "甘くない飲み物の後味なら、どちらが好み？", "キレのある辛口派");
+
+    // 保存済みの分岐キーと加点を保ち、画面と回答履歴は身近な表現でそろえる。
+    private static String choiceLabel(String text) {
+        return switch (text) {
+            case "米のうまみをしっかり感じたい" -> "ごはんのような、やさしいうまみを楽しみたい";
+            case "すっきりシャープに飲みたい" -> "すっきり、さっぱり飲みたい";
+            case "軽やかでさらり" -> "水やお茶のように、さらりと飲みたい";
+            case "ふくよかで飲みごたえあり" -> "味がしっかりした飲み物が好き";
+            case "きゅっと爽やかな酸味" -> "柑橘のような、爽やかな酸味が好き";
+            case "甘すぎないバランス派" -> "甘さはほどほどが好き";
+            case "キレのある辛口派" -> "甘さ控えめで、後味すっきりが好き";
+            default -> text;
+        };
+    }
 
     /** サーバーでも経路を検証し、未回答・重複・別ルートの回答を保存しない。 */
     @Transactional(readOnly = true)
@@ -154,7 +168,7 @@ public class DiagnosisService {
     public List<AnswerSummary> answerSummaries(List<Long> choiceIds) {
         if (choiceIds == null) return List.of();
         return choiceIds.stream().map(id -> choiceRepository.findById(id).orElseThrow())
-                .map(choice -> new AnswerSummary(choice.getQuestion().getQuestionText(), choice.getChoiceText(),
+                .map(choice -> new AnswerSummary(choice.getQuestion().getQuestionText(), choiceLabel(choice.getChoiceText()),
                         choiceTagRepository.findByIdChoiceId(choice.getId()).stream()
                                 .filter(tag -> tag.getWeight() > 0)
                                 .map(tag -> tag.getTag().getName()).distinct().toList()))
@@ -181,7 +195,7 @@ public class DiagnosisService {
         Map<Long, List<HistoryAnswer>> answersBySession = new LinkedHashMap<>();
         for (DiagnosisAnswer answer : answers) {
             answersBySession.computeIfAbsent(answer.getSession().getId(), ignored -> new ArrayList<>())
-                    .add(new HistoryAnswer(answer.getQuestion().getQuestionText(), answer.getChoice().getChoiceText()));
+                    .add(new HistoryAnswer(answer.getQuestion().getQuestionText(), choiceLabel(answer.getChoice().getChoiceText())));
         }
         return sessions.map(session -> new HistoryEntry(session.getTakenAt(),
                 List.copyOf(answersBySession.getOrDefault(session.getId(), List.of()))));

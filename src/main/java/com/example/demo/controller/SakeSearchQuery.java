@@ -29,7 +29,26 @@ final class SakeSearchQuery {
                 // 不正なページ番号は検索画面の初期値に任せる。
             }
         }
+        // 戻り先は診断結果だけを許可し、任意のURLをリダイレクト先にしない。
+        if ("diagnosis".equals(request.get("from"))) {
+            String resultId = request.get("resultId");
+            if (resultId == null || resultId.isBlank()
+                    || resultId.matches("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
+                filters.put("from", "diagnosis");
+                if (resultId != null && !resultId.isBlank()) filters.put("resultId", resultId);
+            }
+        }
         return filters;
+    }
+
+    static String backUrl(Map<String, String> request, long sakeId) {
+        var filters = parameters(request);
+        if ("diagnosis".equals(filters.get("from"))) {
+            String resultId = filters.get("resultId");
+            return "/diagnosis/result" + (resultId == null ? "" : "?resultId=" + resultId)
+                    + "#diagnosis-sake-" + sakeId;
+        }
+        return "/search" + suffix(filters) + (filters.isEmpty() ? "" : "#search-results");
     }
 
     static String encoded(Map<String, String> filters) {

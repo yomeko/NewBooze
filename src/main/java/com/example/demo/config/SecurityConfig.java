@@ -68,6 +68,8 @@ public class SecurityConfig {
             .headers(headers -> headers.referrerPolicy(policy ->
                 policy.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
             .authorizeHttpRequests(auth -> auth
+                // サーバー内部のエラー表示を、ログイン画面への再転送で隠さない。
+                .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 // 管理者専用のURLを先に確認する。hasRole("ADMIN")はROLE_ADMINという権限を要求する。
                 .requestMatchers("/admin", "/admin/**").hasRole("ADMIN")
                 // 未ログインでも閲覧可能な画面(S01〜S05, ログイン/新規登録, 静的リソース)

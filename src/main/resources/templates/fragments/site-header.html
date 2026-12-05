@@ -38,14 +38,14 @@
   <div class="nav-overflow">
   <button class="nav-scroll-button nav-previous" type="button" aria-label="前のナビ項目を表示" aria-controls="main-navigation" hidden>‹</button>
   <nav id="main-navigation" class="main-nav" aria-label="主なページ">
-    <a th:href="@{/}" th:attr="aria-current=${currentPage == 'home'} ? 'page' : null">TOP</a>
+    <a class="nav-home" th:href="@{/}" th:attr="aria-current=${currentPage == 'home'} ? 'page' : null">TOP</a>
     <a th:href="@{/search}" th:attr="aria-current=${currentPage == 'search'} ? 'page' : null">日本酒をさがす</a>
     <a th:href="@{/diagnosis}" th:attr="aria-current=${currentPage == 'diagnosis'} ? 'page' : null">日本酒診断</a>
     <a th:href="@{/guide}" th:attr="aria-current=${currentPage == 'guide'} ? 'page' : null">初心者ガイド</a>
-    <a th:href="@{/ranking}" th:attr="aria-current=${currentPage == 'ranking'} ? 'page' : null">ランキング</a>
+    <a class="nav-secondary" th:href="@{/ranking}" th:attr="aria-current=${currentPage == 'ranking'} ? 'page' : null">ランキング<span sec:authorize="isAnonymous()" class="member-label">会員限定</span></a>
     <a class="nav-gacha" th:href="@{/} + '#discovery'">お酒ガチャ<span class="nav-new">NEW</span></a>
-    <a th:href="@{/pairings}" th:attr="aria-current=${currentPage == 'pairings'} ? 'page' : null">おつまみ・酒器</a>
-    <a th:href="@{/goods}" th:attr="aria-current=${currentPage == 'goods'} ? 'page' : null">関連商品</a>
+    <a class="nav-secondary" th:href="@{/pairings}" th:attr="aria-current=${currentPage == 'pairings'} ? 'page' : null">おつまみ・酒器<span sec:authorize="isAnonymous()" class="member-label">会員限定</span></a>
+    <a class="nav-secondary" th:href="@{/goods}" th:attr="aria-current=${currentPage == 'goods'} ? 'page' : null">関連商品<span sec:authorize="isAnonymous()" class="member-label">会員限定</span></a>
   </nav>
   <button class="nav-scroll-button nav-next" type="button" aria-label="次のナビ項目を表示" aria-controls="main-navigation" hidden>›</button>
   </div>
@@ -65,6 +65,10 @@
       <nav class="site-menu-links" aria-label="サイトメニュー">
         <a sec:authorize="isAnonymous()" th:href="@{/guest}" th:attr="aria-current=${currentPage == 'guest'} ? 'page' : null"><span>このブラウザの記録</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/guide}"><span>購入から開封後までの初心者ガイド</span><span aria-hidden="true">›</span></a>
+        <a th:href="@{/ranking}"><span>ランキング <small sec:authorize="isAnonymous()" class="member-label">会員限定</small></span><span aria-hidden="true">›</span></a>
+        <a th:href="@{/pairings}"><span>おつまみ・酒器 <small sec:authorize="isAnonymous()" class="member-label">会員限定</small></span><span aria-hidden="true">›</span></a>
+        <a th:href="@{/goods}"><span>関連商品 <small sec:authorize="isAnonymous()" class="member-label">会員限定</small></span><span aria-hidden="true">›</span></a>
+        <a th:href="@{/} + '#discovery'"><span>お酒ガチャ</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/posts}" th:attr="aria-current=${currentPage == 'posts'} ? 'page' : null"><span>飲酒投稿</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/brewery-map}" th:attr="aria-current=${currentPage == 'brewery-map'} ? 'page' : null"><span>酒蔵のマップ</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/contact}"><span>お問い合わせ</span><span aria-hidden="true">›</span></a>
