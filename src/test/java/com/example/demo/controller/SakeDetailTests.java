@@ -176,8 +176,26 @@ class SakeDetailTests {
         mvc.perform(get("/search")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("720ml")))
                 .andExpect(content().string(containsString("2,475円（税込）")))
-                .andExpect(content().string(containsString("容量未確認")))
+                .andExpect(content().string(containsString("容量・掲載価格は未確認")))
                 .andExpect(content().string(containsString("標準順")));
+    }
+
+    @Test void searchUsesPublished720mlPricesAndSeparatesUnconfirmedProducts() throws Exception {
+        jdbc.update("UPDATE sake SET price = 100 WHERE id = 1");
+        jdbc.update("UPDATE sake SET price = 9000 WHERE id = 7");
+        var first = mvc.perform(get("/search").param("sort", "priceAsc")).andExpect(status().isOk()).andReturn();
+        var result = (com.example.demo.dto.SakePageDto) first.getModelAndView().getModel().get("result");
+        assertThat(result.content()).extracting(com.example.demo.model.Sake::id).startsWith(7L, 1L);
+        assertThat(result.priceUnconfirmedCount()).isGreaterThan(0);
+        assertThat(first.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                .contains("価格比較の対象外", "1,771円（税込）", "2,475円（税込）").doesNotContain("<meter", "参考 100円");
+        var filtered = mvc.perform(get("/search").param("sort", "priceAsc").param("priceRange", "1500-2999"))
+                .andExpect(status().isOk()).andReturn();
+        var range = (com.example.demo.dto.SakePageDto) filtered.getModelAndView().getModel().get("result");
+        assertThat(range.content()).extracting(com.example.demo.model.Sake::id).containsExactly(7L, 1L);
+        mvc.perform(get("/search").param("priceRange", "under-1500")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("条件に合う日本酒が見つかりませんでした。")))
+                .andExpect(content().string(containsString("価格条件を外して見る")));
     }
 
     @Test void anonymousErrorDispatchShowsRecoveryLinksWithoutLoginOrExceptionDetails() throws Exception {

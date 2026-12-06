@@ -2,6 +2,7 @@ package com.example.demo.service;
 
 import com.example.demo.dto.SakePageDto;
 import com.example.demo.model.Sake;
+import com.example.demo.model.SakePriceComparison;
 import com.example.demo.repository.SakeRepository;
 import com.example.demo.repository.SakeTagRepository;
 import java.util.ArrayList;
@@ -35,19 +36,27 @@ public class SakeCatalogService {
     private final SakeRepository sakeRepository;
     private final SakeTagRepository sakeTagRepository;
     private final ProductImagePublicationService productImages;
+    private final SakePageService pages;
 
     public SakeCatalogService(SakeRepository sakeRepository,
                               SakeTagRepository sakeTagRepository) {
         this(sakeRepository, sakeTagRepository, ProductImagePublicationService.denyAll());
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public SakeCatalogService(SakeRepository sakeRepository,
                               SakeTagRepository sakeTagRepository,
                               ProductImagePublicationService productImages) {
+        this(sakeRepository, sakeTagRepository, productImages, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SakeCatalogService(SakeRepository sakeRepository,
+                              SakeTagRepository sakeTagRepository,
+                              ProductImagePublicationService productImages, SakePageService pages) {
         this.sakeRepository = sakeRepository;
         this.sakeTagRepository = sakeTagRepository;
         this.productImages = productImages;
+        this.pages = pages;
     }
 
     /**
@@ -78,6 +87,10 @@ public class SakeCatalogService {
                 normalizedKeyword = null;
             }
         }
+        if (minPrice != null || maxPrice != null || "priceAsc".equals(sortOrder) || "priceDesc".equals(sortOrder)) {
+            return searchByPublishedPrice(normalizedKeyword, normalizedName, normalizedType,
+                    minPrice, maxPrice, normalizedTaste, sortOrder, requestedPage, profile);
+        }
         if ((sortOrder == null || sortOrder.equals("recommended")) && profile != null && profile.hasSignals()) {
             var eligible = sakeRepository.search(normalizedKeyword, normalizedName, normalizedType,
                     minPrice, maxPrice, normalizedTaste, Pageable.unpaged(CATALOG_ORDER)).getContent();
@@ -98,6 +111,40 @@ public class SakeCatalogService {
         }
         return new SakePageDto(mapAll(page.getContent()), pageNumber,
                 Math.max(1, page.getTotalPages()), page.getTotalElements());
+    }
+
+    private SakePageDto searchByPublishedPrice(String keyword, String name, String type,
+            Integer minPrice, Integer maxPrice, String taste, String sortOrder, int requestedPage,
+            SearchRecommendationService.Profile profile) {
+        boolean priceSort = "priceAsc".equals(sortOrder) || "priceDesc".equals(sortOrder);
+        var eligible = sakeRepository.search(keyword, name, type, null, null, taste,
+                Pageable.unpaged(priceSort ? CATALOG_ORDER : searchSort(sortOrder))).getContent();
+        var priceLists = pages == null ? Map.<Long, List<com.example.demo.model.SakePage.Price>>of()
+                : pages.pricesForIds(eligible.stream().map(com.example.demo.entity.Sake::getId).toList());
+        var prices = new LinkedHashMap<Long, Integer>();
+        eligible.forEach(sake -> prices.put(sake.getId(), SakePriceComparison.yen(priceLists.get(sake.getId()))));
+        long unconfirmed = prices.values().stream().filter(java.util.Objects::isNull).count();
+        boolean priceFilter = minPrice != null || maxPrice != null;
+        var filtered = new ArrayList<>(eligible.stream().filter(sake -> {
+            Integer price = prices.get(sake.getId());
+            return !priceFilter || price != null && (minPrice == null || price >= minPrice)
+                    && (maxPrice == null || price <= maxPrice);
+        }).toList());
+        if (priceSort) {
+            Comparator<Integer> order = "priceDesc".equals(sortOrder) ? Comparator.reverseOrder() : Comparator.naturalOrder();
+            filtered.sort(Comparator.comparing((com.example.demo.entity.Sake sake) -> prices.get(sake.getId()),
+                    Comparator.nullsLast(order)).thenComparingLong(com.example.demo.entity.Sake::getId));
+        }
+        if ((sortOrder == null || "recommended".equals(sortOrder)) && profile != null && profile.hasSignals()) {
+            var ranked = rankEligible(filtered, profile, requestedPage);
+            return new SakePageDto(ranked.content(), ranked.pageNumber(), ranked.totalPages(), ranked.totalElements(),
+                    ranked.recommendationReasons(), unconfirmed);
+        }
+        int totalPages = Math.max(1, Math.ceilDiv(filtered.size(), PAGE_SIZE));
+        int page = Math.clamp(requestedPage, 0, totalPages - 1);
+        int start = page * PAGE_SIZE;
+        return new SakePageDto(mapAll(filtered.subList(start, start + Math.min(PAGE_SIZE, filtered.size() - start))),
+                page, totalPages, filtered.size(), Map.of(), unconfirmed);
     }
 
     private SakePageDto rankEligible(List<com.example.demo.entity.Sake> eligible,

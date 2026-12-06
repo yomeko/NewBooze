@@ -57,7 +57,7 @@
           </select>
         </div>
         <div class="search-field">
-          <label for="search-price">価格帯（参考価格）</label>
+          <label for="search-price">価格帯（720ml・税込）</label>
           <select id="search-price" name="priceRange">
             <option value="">すべての価格</option>
             <option value="under-1500" th:selected="${selectedPriceRange == 'under-1500'}">1,500円未満</option>
@@ -73,13 +73,13 @@
             <option value="ratingDesc" th:selected="${selectedSort == 'ratingDesc'}">平均評価が高い順</option>
             <option value="ratingAsc" th:selected="${selectedSort == 'ratingAsc'}">平均評価が低い順</option>
             <option value="reviewCount" th:selected="${selectedSort == 'reviewCount'}">評価件数が多い順</option>
-            <option value="priceAsc" th:selected="${selectedSort == 'priceAsc'}">安い順</option>
-            <option value="priceDesc" th:selected="${selectedSort == 'priceDesc'}">高い順</option>
+            <option value="priceAsc" th:selected="${selectedSort == 'priceAsc'}">720mlの安い順</option>
+            <option value="priceDesc" th:selected="${selectedSort == 'priceDesc'}">720mlの高い順</option>
             <option value="newest" th:selected="${selectedSort == 'newest'}">新着順</option>
           </select>
         </div>
       </div>
-      <p class="search-price-note">価格帯と価格順は容量未確認の参考価格を使います。容量別の掲載価格とは異なる場合があります。</p>
+      <p class="search-price-note">価格帯・価格順は、720ml一本の掲載価格でそろえます。容量や価格が未確認の銘柄は価格比較の対象外です。</p>
     </details>
     <div class="search-actions">
       <button class="button primary">検索</button>
@@ -90,27 +90,32 @@
   <!-- 検索結果件数の表示 -->
   <p class="result-count" id="search-results" tabindex="-1"><strong th:text="${result.totalElements}">0</strong> 件の日本酒</p>
 
-  <!-- 検索結果一覧。SakePageDto.contentには、DBで取得した1ページ分の最大6件が入る。 -->
-  <div class="card-grid search-results-grid">
-    <article class="sake-card" th:each="sake : ${result.content}">
-      <p class="badge" th:text="${sake.type}"></p>
-      <h2 th:text="${sake.name}"></h2>
-      <div th:replace="~{fragments/sake-price :: price(sake=${sake}, prices=${cardPrices.get(sake.id)})}"></div>
-      <div th:replace="~{fragments/sake-comparison :: comparison(sake=${sake})}"></div>
-      <p class="recommendation-reason" th:if="${result.recommendationReasons.containsKey(sake.id)}">
-        <strong>おすすめした理由</strong><br>
-        <span th:text="${result.recommendationReasons.get(sake.id)}"></span>
-      </p>
-      <!-- 公開レビューがある銘柄だけ平均の星を表示し、0件のときは評価なしの案内を表示する。 -->
-      <p th:if="${sake.reviewCount > 0}" th:text="|★ ${#numbers.formatDecimal(sake.averageRating, 1, 1)} / 5（${sake.reviewCount}件）|"></p>
-      <p class="muted" th:unless="${sake.reviewCount > 0}">まだ評価がありません</p>
-      <p class="muted" th:if="${!#strings.isEmpty(sake.breweryName)}" th:text="|蔵元：${sake.breweryName}|"></p>
-      <!-- リテラル置換構文(|...|)の中に、numbers.formatIntegerでカンマ区切りの価格表示を組み込む -->
-      <p class="muted"><span th:text="${sake.region}"></span><span th:if="${sake.abv > 0}" th:text="| ・ ${sake.abv}%|"></span></p>
-      <p th:text="${sake.description}"></p>
-      <a class="sake-card-detail-link" th:href="@{/sake/{id}(id=${sake.id})} + '?' + ${searchQuery}"
-         th:attr="aria-label=|${sake.name}の詳細を見る|">詳しく見る →</a>
-    </article>
+  <!-- 検索結果一覧。SakePageDto.contentには、条件適用後の1ページ分の最大6件が入る。 -->
+  <p class="price-comparison-note" th:if="${!#strings.isEmpty(selectedPriceRange) or selectedSort == 'priceAsc' or selectedSort == 'priceDesc'}">価格比較は720ml・税込の掲載価格です。購入前に販売先の容量・価格をご確認ください。</p>
+  <p class="price-unconfirmed-note" th:if="${result.priceUnconfirmedCount > 0}">
+    <span th:text="${#strings.isEmpty(selectedPriceRange)} ? |720mlの容量・価格が未確認の${result.priceUnconfirmedCount}件は、価格比較の対象外として後に表示します。| : |720mlの容量・価格が未確認の${result.priceUnconfirmedCount}件は、価格条件から除いています。|"></span>
+    <a th:unless="${#strings.isEmpty(selectedPriceRange)}" th:href="@{/search(keyword=${keyword},name=${name},type=${selectedType},taste=${selectedTaste})}">価格条件を外して見る</a>
+  </p>
+  <div class="card-grid search-results-grid" th:with="priceSorted=${selectedSort == 'priceAsc' or selectedSort == 'priceDesc'}">
+    <th:block th:each="sake, state : ${result.content}">
+      <h2 class="price-unconfirmed-heading" th:if="${priceSorted and T(com.example.demo.model.SakePriceComparison).yen(cardPrices.get(sake.id)) == null and (state.first or T(com.example.demo.model.SakePriceComparison).yen(cardPrices.get(result.content[state.index - 1].id)) != null)}">価格比較の対象外（720mlの掲載価格が未確認）</h2>
+      <article class="sake-card">
+        <p class="badge" th:text="${sake.type}"></p>
+        <h2 th:text="${sake.name}"></h2>
+        <div th:replace="~{fragments/sake-price :: price(sake=${sake}, prices=${cardPrices.get(sake.id)})}"></div>
+        <dl th:replace="~{fragments/sake-comparison :: summary(sake=${sake})}"></dl>
+        <p class="card-meta"><span th:text="${sake.region}"></span><span th:if="${sake.abv > 0}" th:text="| ・ ${sake.abv}%|"></span>
+          <span th:if="${sake.reviewCount > 0}" th:text="| ／ ★ ${#numbers.formatDecimal(sake.averageRating, 1, 1)} / 5（${sake.reviewCount}件）|"></span><span th:unless="${sake.reviewCount > 0}"> ／ 評価なし</span></p>
+        <p class="recommendation-reason" th:if="${result.recommendationReasons.containsKey(sake.id)}" th:text="${result.recommendationReasons.get(sake.id)}"></p>
+        <a class="sake-card-detail-link" th:href="@{/sake/{id}(id=${sake.id})} + '?' + ${searchQuery}"
+           th:attr="aria-label=|${sake.name}の詳細を見る|">詳しく見る →</a>
+        <details class="search-card-details"><summary>紹介を見る</summary>
+          <img th:if="${!#strings.isEmpty(sake.imageUrl)}" th:src="${sake.imageUrl}" th:alt="|${sake.name}の瓶・ラベル|" loading="lazy" width="240" height="180" referrerpolicy="no-referrer">
+          <p th:if="${!#strings.isEmpty(sake.breweryName)}" th:text="|蔵元：${sake.breweryName}|"></p>
+          <p th:text="${sake.description}"></p>
+        </details>
+      </article>
+    </th:block>
   </div>
 
   <!-- 該当0件の場合のメッセージ表示 -->

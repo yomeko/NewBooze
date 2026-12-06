@@ -64,7 +64,7 @@
       <span th:if="${sake.price > 0}" th:text="|参考価格：${#numbers.formatInteger(sake.price, 1, 'COMMA')}円（対象容量：未確認）|"></span>
       <span th:unless="${sake.price > 0}">価格：未確認</span>
     </p>
-    <p class="sake-note">度数は登録情報に基づく参考値です。価格は記載された容量のもので、販売店・時期・容量によって異なり、検索一覧の参考価格と異なる場合があります。購入前に公式サイトや商品ラベルで最新の価格・仕様を確認してください。</p>
+    <p class="sake-note">度数は登録情報に基づく参考値です。価格は記載された容量のもので、販売店・時期・容量によって異なり、価格比較は720mlの掲載価格で行い、未確認の容量や価格を補って比較することはありません。購入前に公式サイトや商品ラベルで最新の価格・仕様を確認してください。</p>
   </section>
 
   <!-- 紹介情報が登録された項目だけを表示する。th:eachは一覧の各項目を繰り返して描く。 -->
@@ -90,7 +90,7 @@
   </div>
 
   <p class="sake-official" th:if="${!#strings.isEmpty(page.officialUrl)}"><a th:href="@{/sake/{id}/outbound/official(id=${sake.id})}" target="_blank" rel="noopener noreferrer nofollow">もっと詳しく：酒造の公式サイト ↗<span class="visually-hidden">（新しいタブで開く）</span></a></p>
-  <p class="sake-note">はじめて購入する方へ：<a th:href="@{/guide#buy}">購入場所・選び方</a> ／ <a th:href="@{/guide#store}">持ち帰ったあとの保存</a> ／ <a th:href="@{/guide#open}">開封・開封後の扱い</a></p>
+  <p class="sake-note">はじめて購入する方へ：<a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#buy'">購入場所・選び方</a> ／ <a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#store'">持ち帰ったあとの保存</a> ／ <a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#open'">開封・開封後の扱い</a></p>
 
   </div>
   </div>

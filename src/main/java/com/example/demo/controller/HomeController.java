@@ -1,10 +1,13 @@
 package com.example.demo.controller;
 
 import com.example.demo.service.SakeDiscoveryService;
+import com.example.demo.service.SakeCatalogService;
 import com.example.demo.config.PublicationInformation;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.util.Map;
 
 /**
  * ホーム、初心者ガイド、運営案内を担当する。
@@ -16,12 +19,14 @@ public class HomeController {
 
     private final SakeDiscoveryService discoveryService;
     private final PublicationInformation publication;
+    private final SakeCatalogService catalog;
 
     // コンストラクタインジェクション。@Autowiredを付けなくても、
     // コンストラクタが1つだけの場合はSpringが自動でDIしてくれる。
-    public HomeController(SakeDiscoveryService discoveryService, PublicationInformation publication) {
+    public HomeController(SakeDiscoveryService discoveryService, PublicationInformation publication, SakeCatalogService catalog) {
         this.discoveryService = discoveryService;
         this.publication = publication;
+        this.catalog = catalog;
     }
 
     /**
@@ -36,7 +41,14 @@ public class HomeController {
     }
 
     @GetMapping("/guide")
-    public String guide() {
+    public String guide(@RequestParam(required = false) Long sakeId, @RequestParam Map<String, String> query, Model model) {
+        if (sakeId != null && sakeId > 0) catalog.findById(sakeId).ifPresent(sake -> {
+            var context = SakeSearchQuery.parameters(query);
+            model.addAttribute("guideSake", sake);
+            model.addAttribute("guideDetailUrl", "/sake/" + sake.id() + SakeSearchQuery.suffix(context));
+            model.addAttribute("guideBackUrl", SakeSearchQuery.backUrl(context, sake.id()));
+            model.addAttribute("guideBackLabel", "diagnosis".equals(context.get("from")) ? "診断結果へ戻る" : "検索へ戻る");
+        });
         return "guide";
     }
 

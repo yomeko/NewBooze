@@ -79,11 +79,11 @@ class ProductImageRenderingTests {
                 .setViewResolvers(views).build();
     }
 
-    @Test void searchUsesExistingPhotoFallbackWithoutEmittingExternalImageUrl() throws Exception {
+    @Test void searchOmitsUnapprovedPhotoAndAnEmptyPlaceholder() throws Exception {
         String html = mvc.perform(get("/search")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(html).contains("商品写真準備中", "獺祭 純米大吟醸45", "href=\"/images/site-icon.png\"", "src=\"/images/icon2.png\"")
-                .doesNotContain(IMAGE);
+        assertThat(html).contains("獺祭 純米大吟醸45", "href=\"/images/site-icon.png\"", "src=\"/images/icon2.png\"")
+                .doesNotContain(IMAGE, "商品写真準備中");
         assertThat(entity.getImageUrl()).isEqualTo(IMAGE);
     }
 

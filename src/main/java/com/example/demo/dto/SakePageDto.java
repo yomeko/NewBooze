@@ -14,12 +14,18 @@ import java.util.Map;
  * @param totalPages    総ページ数
  * @param totalElements 絞り込み条件に合致した総件数
  * @param recommendationReasons このページの銘柄IDと、個人向けの並べ替えに使った理由
+ * @param priceUnconfirmedCount 価格条件の適用前に、720mlの比較価格を確認できなかった件数
  */
 public record SakePageDto(List<Sake> content, int pageNumber, int totalPages, long totalElements,
-                          Map<Long, String> recommendationReasons) {
+                          Map<Long, String> recommendationReasons, long priceUnconfirmedCount) {
+
+    public SakePageDto(List<Sake> content, int pageNumber, int totalPages, long totalElements,
+                       Map<Long, String> recommendationReasons) {
+        this(content, pageNumber, totalPages, totalElements, recommendationReasons, 0);
+    }
 
     public SakePageDto(List<Sake> content, int pageNumber, int totalPages, long totalElements) {
-        this(content, pageNumber, totalPages, totalElements, Map.of());
+        this(content, pageNumber, totalPages, totalElements, Map.of(), 0);
     }
 
     /** 前のページが存在するか（画面の「前へ」リンクの表示制御に使用） */

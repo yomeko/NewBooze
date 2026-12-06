@@ -1411,3 +1411,67 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
   .recommendation-summary .sake-card-detail-link { justify-content: center; width: 100%; }
   .result-save { padding: 18px; }
 }
+
+/* 価格と味の比較を、同じ順序の短い情報で行えるようにする。 */
+.price-comparison-note, .comparison-help { color: var(--muted); font-size: 13px; margin: 10px 0 16px; }
+.price-unconfirmed-note { padding: 12px 16px; border-left: 3px solid var(--gold); background: var(--cream); font-size: 14px; }
+.price-unconfirmed-note a { display: inline-block; margin-left: 8px; }
+.price-unconfirmed-heading { grid-column: 1 / -1; margin: 12px 0 0; font-size: 18px; }
+.card-price { margin: 8px 0; }
+.card-price p { margin: 0; }
+.card-price small { margin-top: 4px; }
+.taste-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.taste-summary > div { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 7px; background: #e6eeeb; border-radius: 4px; }
+.taste-summary dt { color: var(--muted); font-size: 11px; }
+.taste-summary dd { margin: 0; font-size: 13px; font-weight: 600; }
+.taste-summary .unconfirmed { background: #f1f0eb; color: var(--muted); }
+.taste-indicators > div { grid-template-columns: 48px minmax(0, 1fr); padding-block: 10px; }
+.taste-indicators dd { margin: 0; }
+.taste-note { font-size: 12px; }
+.search-results-grid .sake-card { padding: 20px; }
+.search-results-grid .sake-card > .badge { margin: 0; align-self: flex-start; }
+.search-results-grid .sake-card h2 { margin: 10px 0 4px; min-height: 2.9em; }
+.search-results-grid .sake-card > .sake-card-detail-link { margin-top: auto; padding-top: 10px; }
+.search-results-grid .card-meta { font-size: 12px; color: var(--muted); margin: 8px 0; }
+.search-card-details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
+.search-card-details > summary, .candidate-description > summary { cursor: pointer; color: var(--seiran); }
+.search-card-details img { width: 100%; height: auto; max-height: 180px; object-fit: contain; margin-top: 12px; }
+.search-card-details p { margin: 10px 0 0; }
+.diagnosis-result-page .recommendations { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.recommendation-card.compact { padding: 16px 20px; }
+.compact .recommendation-summary { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; column-gap: 18px; row-gap: 6px; }
+.compact .recommendation-summary h3 { grid-column: 1; grid-row: 1; margin: 0; font-size: 20px; }
+.candidate-meta { color: var(--muted); font-size: 12px; margin: 6px 0; }
+.compact .candidate-meta { grid-column: 1; grid-row: 2; margin: 0; }
+.compact .card-price { grid-column: 2; grid-row: 1; margin: 0; }
+.compact .taste-summary { grid-column: 2; grid-row: 2; margin: 0; }
+.candidate-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.candidate-actions .recommendation-favorite { margin-top: 6px; }
+.compact .candidate-actions { grid-column: 3; grid-row: 1 / 3; flex-direction: column; gap: 8px; }
+.compact .candidate-actions :is(.button, form) { margin: 0; }
+.compact .candidate-actions .button { padding: 8px 12px; min-height: 40px; font-size: 13px; color: var(--seiran); }
+.candidate-description { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+.candidate-description p { margin: 10px 0 0; }
+.result-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-block: 4px; }
+.result-shortcuts a { margin: 0; }
+.candidate-comparison-title { margin: 12px 0 0; font-size: 20px; }
+.result-save form > a { display: block; width: fit-content; margin-top: 12px; }
+.guide-selection { color: var(--seiran); font-weight: 600; }
+.guide-context-return { display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 12px; border-top: 1px solid var(--line); }
+.guide-context-return a { display: inline-flex; align-items: center; min-height: 40px; font-size: 14px; }
+@media (max-width: 768px) {
+  .compact .recommendation-summary { display: block; }
+  .compact .candidate-meta, .compact .card-price, .compact .taste-summary { margin: 8px 0; }
+  .compact .candidate-actions { flex-direction: row; }
+  .compact .candidate-actions .sake-card-detail-link { width: auto; }
+}
+@media (max-width: 600px) {
+  .search-results-grid .sake-card h2 { min-height: 0; }
+  .result-shortcuts { gap: 12px; }
+  .result-shortcuts .button { width: 100%; }
+  .result-save form > .button { width: 100%; padding-inline: 12px; }
+}
+
+.search-results-grid .search-card-details, .diagnosis-result-page .candidate-description { padding: 8px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
+.search-card-details > summary, .candidate-description > summary { padding: 0; background: transparent; }
+.candidate-actions .result-save-entry { display: inline-flex; align-items: center; min-height: 40px; margin: 6px 0 0; color: var(--seiran); font-size: 14px; text-decoration: underline; }

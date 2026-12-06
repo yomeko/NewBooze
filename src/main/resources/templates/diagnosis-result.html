@@ -27,17 +27,20 @@
       <p class="auth-alert" role="alert" th:if="${favoriteError}" th:text="${favoriteError}"></p>
     </div>
     <div class="card-grid recommendations">
-      <article class="sake-card recommendation-card" th:each="item, state : ${recommendations}"
-               th:classappend="${state.first} ? ' featured'" th:id="|diagnosis-sake-${item.sake.id}|" tabindex="-1">
-        <div class="recommendation-summary">
-          <p class="badge" th:text="${hasPreferences} ? |おすすめ ${state.count}| : |候補 ${state.count}|"></p>
-          <h3 th:text="${item.sake.name}"></h3>
-          <p class="recommendation-reason" th:if="${!#lists.isEmpty(item.matchingTags)}" th:text="|おすすめの理由：あなたの「${#strings.listJoin(item.matchingTags, '・')}」の傾向と共通する特徴があります。|"></p>
-          <p class="recommendation-reason" th:if="${#lists.isEmpty(item.matchingTags)}" th:text="${hasPreferences} ? '好みと直接重なる登録タグはありません。新しい味わいの候補としてご覧ください。' : '香り・甘さ・飲み口を比べて、気になる特徴を見つけてみましょう。'"></p>
-          <p class="muted" th:text="|${item.sake.type} ・ ${item.sake.region}|"></p>
-          <div th:replace="~{fragments/sake-price :: price(sake=${item.sake}, prices=${cardPrices.get(item.sake.id)})}"></div>
-          <a class="button primary sake-card-detail-link" th:href="@{/sake/{id}(id=${item.sake.id},from='diagnosis',resultId=${resultId})}"
-             th:attr="aria-label=|${item.sake.name}の詳細を見る|">この銘柄を詳しく見る →</a>
+      <th:block th:each="item, state : ${recommendations}">
+        <article class="sake-card recommendation-card" th:classappend="${state.first} ? ' featured' : ' compact'"
+                 th:id="|diagnosis-sake-${item.sake.id}|" tabindex="-1">
+          <div class="recommendation-summary">
+            <p class="badge" th:if="${state.first}" th:text="${hasPreferences} ? 'おすすめ 1' : '候補 1'"></p>
+            <h3><span class="candidate-number" th:unless="${state.first}" th:text="|${state.count}. |"></span><span th:text="${item.sake.name}"></span></h3>
+            <p class="recommendation-reason" th:if="${state.first and !#lists.isEmpty(item.matchingTags)}" th:text="|おすすめの理由：あなたの「${#strings.listJoin(item.matchingTags, '・')}」の傾向と共通する特徴があります。|"></p>
+            <p class="recommendation-reason" th:if="${state.first and #lists.isEmpty(item.matchingTags)}" th:text="${hasPreferences} ? '好みと直接重なる登録タグはありません。新しい味わいの候補としてご覧ください。' : '香り・甘さ・飲み口を比べて、気になる特徴を見つけてみましょう。'"></p>
+            <p class="candidate-meta" th:text="|${item.sake.type} ・ ${item.sake.region}|"></p>
+            <div th:replace="~{fragments/sake-price :: price(sake=${item.sake}, prices=${cardPrices.get(item.sake.id)})}"></div>
+            <th:block th:unless="${state.first}"><dl th:replace="~{fragments/sake-comparison :: summary(sake=${item.sake})}"></dl></th:block>
+            <div class="candidate-actions">
+              <a class="button sake-card-detail-link" th:classappend="${state.first} ? ' primary'" th:href="@{/sake/{id}(id=${item.sake.id},from='diagnosis',resultId=${resultId})}"
+                 th:attr="aria-label=|${item.sake.name}の詳細を見る|" th:text="${state.first} ? 'この銘柄を詳しく見る →' : '詳しく見る →'">詳しく見る →</a>
           <form class="recommendation-favorite" th:if="${saved or guestActive}" th:with="favorite=${#sets.contains(favoriteSakeIds, item.sake.id)}"
                 th:action="${saved} ? @{/mypage/diagnosis/favorite} : @{/guest/diagnosis/favorite}" method="post">
             <input th:if="${resultId != null}" type="hidden" name="resultId" th:value="${resultId}">
@@ -47,19 +50,32 @@
                     th:attr="aria-label=|${item.sake.name}を${favorite ? '保存から外す' : '保存する'}|"
                     th:text="${saved ? (favorite ? 'お気に入り登録済み（解除）' : 'お気に入りに追加') : (favorite ? '保存済み（解除）' : '気になる銘柄に保存')}">お気に入りに追加</button>
           </form>
-        </div>
-        <div class="recommendation-comparison">
-          <div th:replace="~{fragments/sake-comparison :: comparison(sake=${item.sake})}"></div>
-          <p class="card-description" th:text="${item.sake.description}"></p>
-        </div>
-      </article>
+              <a class="result-save-entry" th:if="${state.first}" href="#result-save" th:text="${saved or guestSaved} ? 'この結果の保存を確認する' : '診断結果を保存する'">診断結果を保存する</a>
+            </div>
+          </div>
+          <div class="recommendation-comparison" th:if="${state.first}">
+            <div th:replace="~{fragments/sake-comparison :: comparison(sake=${item.sake})}"></div>
+            <p class="card-description" th:text="${item.sake.description}"></p>
+          </div>
+          <details class="candidate-description" th:unless="${state.first}"><summary>紹介・おすすめ理由を見る</summary>
+            <p class="recommendation-reason" th:unless="${#lists.isEmpty(item.matchingTags)}" th:text="|回答と共通する特徴：${#strings.listJoin(item.matchingTags, '・')}|"></p>
+            <p th:if="${#lists.isEmpty(item.matchingTags)}" th:text="${hasPreferences} ? '好みと直接重なる登録タグはありません。新しい味わいの候補です。' : '特徴を比べて、気になる一本を選んでみましょう。'"></p>
+            <p th:text="${item.sake.description}"></p>
+          </details>
+        </article>
+        <nav class="result-shortcuts" th:if="${state.first and #lists.size(recommendations) > 1}" aria-label="候補の比較へ">
+          <a th:if="${#lists.size(recommendations) > 1}" href="#candidate-comparison">ほかの候補を比べる ↓</a>
+        </nav>
+        <h2 id="candidate-comparison" class="candidate-comparison-title" th:if="${state.first and #lists.size(recommendations) > 1}">ほかの候補を比べる</h2>
+        <p class="comparison-help" th:if="${state.first and #lists.size(recommendations) > 1}">香り・甘さ・飲み口と、容量・価格を同じ順で見比べられます。未確認の項目は購入前に確認してください。</p>
+      </th:block>
     </div>
     <div class="empty" th:if="${#lists.isEmpty(recommendations)}">
       <p>おすすめの銘柄は現在準備中です。初心者ガイドもご利用ください。</p>
       <a class="button" th:href="@{/guide}">初心者ガイドを読む</a>
     </div>
   </section>
-  <section class="result-save" aria-labelledby="result-save-title">
+  <section class="result-save" id="result-save" tabindex="-1" aria-labelledby="result-save-title">
     <h2 id="result-save-title">この結果を残す</h2>
   <div class="auth-alert success" th:if="${saved}">
     <p th:text="${hasPreferences} ? '今回の回答と好みの点数を保存しました。' : '今回の回答を保存しました。好みの点数は追加していません。'"></p>

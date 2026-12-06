@@ -1,6 +1,6 @@
 # 一升の出会い 内部設計書
 
-版数 第2.1版　更新日 2026年12月6日
+版数 第2.2版　更新日 2026年12月6日
 
 本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは29テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルを追加した。
 
@@ -8,7 +8,7 @@
 
 ### 1.1 目的と対象
 
-要件定義書 第2.4版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第2.5版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
@@ -34,7 +34,7 @@
 
 Spring SecurityがURL権限とCSRFを確認し、Controllerが入力を受け付け、ServiceとRepositoryでDBから取得・保存した情報をThymeleafへ渡す。主要な関連データはServiceのトランザクション内で表示用recordへ変換する。open-in-view=falseにより、Viewでの暗黙の遅延取得に頼らない。
 
-JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録・公開集計や詳細紹介JSONを扱う。管理銘柄登録はJPAとJDBCの処理を同じトランザクションに含める。静的ガイドの本文と出典はguide.htmlで管理する。SakeCollectionControllerはcollection.htmlへページ種別と表示データを渡す。ランキングは検索と同じ公開レビュー集計を使い、1〜2件の銘柄に「参考評価」を表示する。空表示には/diagnosisと/searchへのリンクを出す。SakeCollectionServiceは詳細紹介の料理データを使用し、登録された酒蔵名と都道府県をURLエンコードしてGoogle マップの検索リンクを作る。酒種とタグはカタログの検索条件を使う。
+JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録・公開集計や詳細紹介JSONを扱う。管理銘柄登録はJPAとJDBCの処理を同じトランザクションに含める。ガイド本文・出典はguide.htmlで管理する。HomeControllerは存在するsakeIdと許可済み条件から、銘柄・元画面への戻り先を作る。SakeCollectionControllerはcollection.htmlへページ種別と表示データを渡す。ランキングは検索と同じ公開レビュー集計を使い、1〜2件の銘柄に「参考評価」を表示する。空表示には/diagnosisと/searchへのリンクを出す。SakeCollectionServiceは詳細紹介の料理データを使用し、登録された酒蔵名と都道府県をURLエンコードしてGoogle マップの検索リンクを作る。酒種とタグはカタログの検索条件を使う。
 
 人気・閲覧数はAnalyticsServiceとAnalyticsRepositoryのJdbcTemplateで集計する。SakeOutboundControllerは登録済みの公式URLへの転送時に銘柄と各タグへ加算し、PageViewAnalyticsConfigのInterceptorはHTML描画成功後に日付・パス別PVへ加算する。AdminAnalyticsControllerはADMIN専用トップへ集計用recordを渡す。
 
@@ -105,11 +105,11 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 | 画面とテンプレート | 主要内容 |
 |---|---|
 | ホーム home.html | 診断・検索、3トピック、NEWS（お知らせがない場合は空表示）、ガイド導線、ランダム1件と類似メジャー1件 |
-| ガイド guide.html | 6段階の目次・本文・次の段階・出典 |
+| ガイド guide.html | 6段階の目次・本文・次の段階・出典、銘柄と元画面への戻り先 |
 | 検索 search.html | 現在の検索条件の表示・保持、条件解除、6件のページング |
 | 商品 detail.html | 基本情報と容量別価格、紹介、タグ、購入先、レビューとお気に入り |
 | 診断 diagnosis.html | 共通4問＋回答別0〜2問、中立回答、戻る・次へ、経路変更時の不要回答破棄、離脱確認 |
-| 結果 diagnosis-result.html | おすすめ最大5件を先頭に表示、容量・掲載価格、保存方法と開閉式の傾向・回答説明 |
+| 結果 diagnosis-result.html | 先頭候補と保存入口、他候補の短い比較一覧、容量価格、保存方法と開閉式の傾向・回答説明 |
 | 認証 auth配下 | ログイン、会員登録、メール認証の確認・完了・再送、パスワード再設定の要求・確定 |
 | マイページ mypage.html | 保存された嗜好と過去タグ保持の説明、お気に入り、プロフィール |
 | 診断履歴 diagnosis-history.html | 本人の診断日時と設問・回答 |
@@ -126,7 +126,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 
 スマートフォン用の非表示・ドロップダウン指定は.site-header .main-navに限定する。検索のページ送りは現在ページと次の5ページまでの最大6番号と前後の移動リンクを1行で表示する。末尾は残りの番号だけを表示し、幅が足りない場合はボタンの余白を保って横スクロールできる。現在ページにaria-currentを付ける。設定画面のマイページに戻るリンクも全幅で表示する。
 
-home.jsは3記事を左右・ドット・キー・スワイプで切り替える。JavaScript有効時は初期記事を無作為に選び、手動で開始する。再生操作で7秒間隔になり、動きを減らす設定では自動を停止する。銘柄比較の写真と3項目の5段階表示はsake-comparisonを共通利用する。タグ未登録の項目は未登録と表示する。写真がない比較枠は48pxに縮める。検索カードは幅に応じて3・2・1列とし、詳細条件はdetailsで開閉する。SakePageService.cardPricesは表示対象の紹介JSONだけを一括取得し、sake-price部品で容量と掲載価格を表示する。SakeSearchQueryは許可した検索条件とfrom=diagnosis、UUID形式のresultIdだけを引き継ぎ、任意URLを戻り先に使わない。GuestControllerは初回保存の確認フォームとPOST後の遷移にも同じ条件を渡す。
+home.jsは3記事を左右・ドット・キー・スワイプで切り替える。JavaScript有効時は初期記事を無作為に選び、手動で開始する。再生操作で7秒間隔になり、動きを減らす設定では自動を停止する。sake-comparisonは香り・甘さ・飲み口を文字で示す。未登録は未確認とし、比較用の棒は使わない。検索では紹介と写真を開閉欄へ置く。検索カードは幅に応じて3・2・1列とし、詳細条件はdetailsで開閉する。SakePageService.pricesForIdsは紹介JSONをID指定で一括取得する。SakePriceComparisonの720ml価格を表示・価格帯・価格順に共用し、比較不能の件数もSakePageDtoへ渡す。SakeSearchQueryは許可した検索条件とfrom=diagnosis、UUID形式のresultIdだけを引き継ぎ、任意URLを戻り先に使わない。GuestControllerは初回保存の確認フォームとPOST後の遷移にも同じ条件を渡す。
 
 ## 5 クラスと保存処理
 
@@ -134,9 +134,9 @@ home.jsは3記事を左右・ドット・キー・スワイプで切り替える
 
 entity.Sakeはsakeに対応するJPA Entity。酒蔵・酒種はManyToOneで、公開レビューの平均・件数・有無はHibernate Formulaにより読み取り時に計算する。model.Sakeは基本情報、タグMap、公開評価を持つ読み取り用record。SakePageは飲み方・料理・リンク等を持つ紹介用recordで、空項目、重複、不正なURL等を整理する。
 
-SakeCatalogService.searchは空白と#タグ入力を整え、RepositoryのSpring Data Pageを独自recordのSakePageDtoへ変換する。ページは0始まりで、負数は0、範囲超過は最終ページ。検索欄に現在値を表示し、再送信・並べ替え・価格帯追加でも維持する。条件は一括解除できる。詳細へのリンク、レビューのページ送り・並べ替え、類似銘柄と会員操作は検索条件を保持する。詳細の「検索結果に戻る」は/search#search-resultsへ移動する。価格帯・価格順はDBの参考価格を使い、価格帯にその旨を表示する。
+SakeCatalogService.searchは空白と#タグ入力を整え、RepositoryのSpring Data Pageを独自recordのSakePageDtoへ変換する。ページは0始まりで、負数は0、範囲超過は最終ページ。検索欄に現在値を表示し、再送信・並べ替え・価格帯追加でも維持する。条件は一括解除できる。詳細へのリンク、レビューのページ送り・並べ替え、類似銘柄と会員操作は検索条件を保持する。詳細の「検索結果に戻る」は/search#search-resultsへ移動する。価格条件がある場合は候補の紹介価格を先に読み、720mlの掲載価格で絞り込み・並び替えてから6件へ分割する。未確認は価格帯から除き、価格順では後置する。価格条件がない通常検索はDBページングを維持する。
 
-詳細の基本情報はmodel.Sakeの酒種・産地・度数を使う。度数が0以下なら未確認とし、登録された参考値である旨を付記する。SakePage.pricesに容量別の税込価格があれば表示し、容量または金額が空なら未確認と表示する。pricesが空ならDBの参考価格を対象容量未確認として表示する。価格の変動や一覧との相違、購入前の公式情報確認を案内する。
+詳細の基本情報はmodel.Sakeの酒種・産地・度数を使う。度数が0以下なら未確認とし、登録された参考値である旨を付記する。SakePage.pricesに容量別の税込価格があれば表示し、容量または金額が空なら未確認と表示する。pricesが空ならDBの参考価格を対象容量未確認として表示する。検索・診断カードは720ml価格を優先し、容量・金額が未確認なら比較対象外とする。購入前の公式情報確認を案内する。
 
 ProductImagePublicationServiceはproduct-image-publication.jsonの承認台帳を起動時に読み、銘柄ID・名称・URLの完全一致で表示可能な商品写真を判定する。approved=trueに加えて権利者、HTTPSの利用根拠URL、有効な確認日、利用条件、許可された形式の画像URLが必要で、同じ対象の重複は起動時に拒否する。公式配信ドメインやローカル保存先にあるだけでは承認しない。SakeCatalogServiceのEntityからmodel.Sakeへの変換で未承認URLをnullとし、検索・詳細・診断・ホーム比較へ同じ判定を適用する。DBの元URLは変更しない。台帳の初期7候補はすべて未承認で、写真の代替表示または省略を行う。プロフィール画像とサイト共通アイコンは商品写真台帳の対象外である。
 
@@ -349,6 +349,8 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 
 
 ## 9 改版履歴
+
+2026年12月6日：第2.2版。720ml価格比較、味の文字表示、短い候補一覧、保存入口とガイドの復帰を更新。
 
 2026年12月6日：第2.0版から第2.1版へ更新。初心者向けの評価を反映し、推薦の先頭表示、中立回答、検索条件と診断への戻り先、容量・掲載価格、カードとスマートフォンの表示を更新した。関連資料の版番号を統一し、DB構造の変更と公開先へのデプロイは行わない。
 

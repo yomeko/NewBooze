@@ -33,6 +33,22 @@ class HomeGuideTests {
         response.andExpect(content().string(containsString("日本酒造組合中央会の保存ガイド")));
     }
 
+    @Test void guideKeepsTheSelectedSakeAndTheOriginalDiagnosisOrSearch() throws Exception {
+        String resultId = "12345678-1234-1234-1234-123456789abc";
+        mvc.perform(get("/guide").param("sakeId", "1").param("from", "diagnosis").param("resultId", resultId)
+                        .param("returnTo", "https://example.invalid"))
+                .andExpect(status().isOk()).andExpect(model().attributeExists("guideSake"))
+                .andExpect(content().string(containsString("href=\"/sake/1?from=diagnosis&amp;resultId=" + resultId + "\"")))
+                .andExpect(content().string(containsString("href=\"/diagnosis/result?resultId=" + resultId + "#diagnosis-sake-1\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("https://example.invalid"))));
+        mvc.perform(get("/guide").param("sakeId", "1").param("taste", "甘口").param("page", "2"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("guideDetailUrl", "/sake/1?taste=%E7%94%98%E5%8F%A3&page=2"))
+                .andExpect(model().attribute("guideBackUrl", "/search?taste=%E7%94%98%E5%8F%A3&page=2#search-results"));
+        mvc.perform(get("/guide").param("sakeId", "9223372036854775807"))
+                .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("guideSake"));
+    }
+
     @Test void privacyIsReadableBeforeSignupAndDescribesReviewVisibility() throws Exception {
         mvc.perform(get("/privacy")).andExpect(status().isOk()).andExpect(view().name("privacy"))
                 .andExpect(content().string(containsString("登録前でもこのページを確認できます")))

@@ -249,6 +249,10 @@ class DiagnosisTests {
                 .isLessThan(html.indexOf("class=\"result-save\""))
                 .isLessThan(html.indexOf("class=\"diagnosis-analysis\""));
         org.assertj.core.api.Assertions.assertThat(html).contains("from=diagnosis&amp;resultId=", "720ml", "円（税込）");
+        org.assertj.core.api.Assertions.assertThat(html).contains("href=\"#result-save\"", "ほかの候補を比べる")
+                .doesNotContain("<meter");
+        org.assertj.core.api.Assertions.assertThat(html.indexOf("href=\"#result-save\""))
+                .isLessThan(html.indexOf("id=\"candidate-comparison\""));
         String resultId = UriComponentsBuilder.fromUriString(submitted.getResponse().getRedirectedUrl())
                 .build().getQueryParams().getFirst("resultId");
         long sakeId = diagnosis.recommend(diagnosis.aggregateAndPersist(choices, null)).getFirst().sake().id();

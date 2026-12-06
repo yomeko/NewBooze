@@ -27,7 +27,7 @@ class PublicationPageRenderingTests {
         var views = new ThymeleafViewResolver();
         views.setTemplateEngine(engine);
         views.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        return MockMvcBuilders.standaloneSetup(new HomeController(mock(SakeDiscoveryService.class), info))
+        return MockMvcBuilders.standaloneSetup(new HomeController(mock(SakeDiscoveryService.class), info, mock(com.example.demo.service.SakeCatalogService.class)))
                 .setViewResolvers(views).build().perform(get(path)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
