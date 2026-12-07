@@ -131,7 +131,7 @@ test('all four answers submit only on the explicit final action and prevent dupl
 
 test('branches show only matching follow-ups and switching a parent clears the abandoned answer', () => {
   const quiz = setup(true);
-  assert.equal(quiz.position, '1問目（最大6問）');
+  assert.equal(quiz.position, '全6問中 1問目');
   quiz.choose(0);
   quiz.next();
   assert.equal(quiz.questions[1].hidden, false);
@@ -160,7 +160,7 @@ test('neutral parents skip follow-ups, clear abandoned answers and finish with f
   quiz.choose(0, 2);
   assert.equal(quiz.questions[1].answer.disabled, true);
   assert.equal(quiz.questions[2].answer.disabled, true);
-  assert.equal(quiz.position, '1問目（最大5問）');
+  assert.equal(quiz.position, '全5問中 1問目');
   quiz.next();
   assert.equal(quiz.questions[3].hidden, false);
   quiz.choose(3, 2); quiz.next();

@@ -28,7 +28,7 @@
   <form method="post" th:action="@{/diagnosis/result}" id="diagnosis-form" th:data-question-count="${questionCount}">
     <!-- 進捗を文字とバーで表示する。aria-liveで、質問が進んだことを読み上げにも伝える。 -->
     <div class="quiz-progress">
-      <p id="quiz-position" role="status" aria-live="polite" aria-atomic="true" th:text="|1問目（最大${questionCount}問）|">1問目（最大6問）</p>
+      <p id="quiz-position" role="status" aria-live="polite" aria-atomic="true" th:text="|全${questionCount}問中 1問目|">全6問中 1問目</p>
       <progress id="quiz-progress" value="1" th:max="${questionCount}" aria-labelledby="quiz-position"></progress>
     </div>
     <!-- th:eachで質問を1つずつ繰り返す。state.indexは0から始まる順番で、質問ごとの入力名に使う。 -->

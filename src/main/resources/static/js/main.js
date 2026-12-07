@@ -388,7 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 「まだわからない」には掘り下げを出さず、残りの質問数も実際の経路に合わせる。
     const pendingParents = parentQuestions.filter(question => !question.querySelector('input[type="radio"]:checked')).length;
     const total = route.length + pendingParents;
-    position.textContent = pendingParents ? `${step + 1}問目（最大${total}問）` : `全${total}問中 ${step + 1}問目`;
+    position.textContent = `全${total}問中 ${step + 1}問目`;
     progress.max = total;
     progress.value = step + 1;
     back.disabled = step === 0 || submitted;

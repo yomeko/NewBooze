@@ -78,7 +78,7 @@ class DiagnosisTests {
     // 診断画面に質問の進捗と戻る・次への操作が出ることを確認する。
     @Test void quizRendersProgressAndExplicitNavigation() throws Exception {
         mvc.perform(get("/diagnosis")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("1問目（最大6問）")))
+                .andExpect(content().string(containsString("全6問中 1問目")))
                 .andExpect(content().string(containsString("id=\"quiz-back\"")))
                 .andExpect(content().string(containsString("id=\"quiz-next\"")));
     }
