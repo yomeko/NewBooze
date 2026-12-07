@@ -14,7 +14,7 @@
   <h1 th:text="${guestActive ? 'このブラウザの記録' : '登録せずに試す'}">登録せずに試す</h1>
   <p class="lead" th:unless="${guestActive}">診断結果や気になる銘柄をこのブラウザに残せます。検索では、診断や保存した銘柄を手がかりに候補を並べます。</p>
   <p class="muted">記録を開ける期間は、サービス提供期間内で、利用を始めるボタンを押してから最長<span th:text="${retentionDays}">30</span>日間です。サービスが先に終了した場合、Cookieを消した場合、期限が過ぎた場合、別のブラウザや端末からは記録を開けません。<a th:href="@{/about#about-period}">サービスの期間を確認する</a></p>
-  <p class="muted">診断はこのブラウザに最大30件保存できます。上限後も診断と好みカードの画像保存を利用できます。</p>
+  <p class="muted">診断はこのブラウザに最大30件保存できます。このページから見返せるのは最新の診断結果です。上限後も診断と好みカードの画像保存を利用できます。</p>
   <th:block th:unless="${guestActive}">
     <p th:if="${selectedSake != null}" th:text="|「${selectedSake.name}」を気になる銘柄に保存します。|"></p>
     <form class="actions" method="post" th:action="@{/guest/start}">

@@ -1475,3 +1475,9 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .search-results-grid .search-card-details, .diagnosis-result-page .candidate-description { padding: 8px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
 .search-card-details > summary, .candidate-description > summary { padding: 0; background: transparent; }
 .candidate-actions .result-save-entry { display: inline-flex; align-items: center; min-height: 40px; margin: 6px 0 0; color: var(--seiran); font-size: 14px; text-decoration: underline; }
+
+/* 開閉欄や保存操作があるカードは、詳細リンクをカード全面へ広げない。 */
+.search-results-grid .sake-card-detail-link::after,
+.diagnosis-result-page .sake-card-detail-link::after { content: none; }
+.search-results-grid .sake-card-detail-link:focus-visible,
+.diagnosis-result-page .sake-card-detail-link:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; }

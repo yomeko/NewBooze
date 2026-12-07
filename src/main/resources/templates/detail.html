@@ -44,7 +44,7 @@
     </div>
   </div>
 
-  <section class="sake-panel sake-specifications" aria-labelledby="sake-specifications-title">
+  <section id="sake-specifications" tabindex="-1" class="sake-panel sake-specifications" aria-labelledby="sake-specifications-title">
     <h2 id="sake-specifications-title">基本情報</h2>
     <dl class="sake-specification-list">
       <div><dt>酒の種類</dt><dd th:text="${#strings.isEmpty(sake.type) ? '未登録' : sake.type}"></dd></div>
@@ -90,7 +90,6 @@
   </div>
 
   <p class="sake-official" th:if="${!#strings.isEmpty(page.officialUrl)}"><a th:href="@{/sake/{id}/outbound/official(id=${sake.id})}" target="_blank" rel="noopener noreferrer nofollow">もっと詳しく：酒造の公式サイト ↗<span class="visually-hidden">（新しいタブで開く）</span></a></p>
-  <p class="sake-note">はじめて購入する方へ：<a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#buy'">購入場所・選び方</a> ／ <a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#store'">持ち帰ったあとの保存</a> ／ <a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#open'">開封・開封後の扱い</a></p>
 
   </div>
   </div>

@@ -21,7 +21,7 @@
   <p class="lead" th:text="|普段の飲み物の好みで答えられます。回答に合わせて最大${questionCount}問で、気になる一本を見つけましょう。|"></p>
   <p class="muted">迷ったときは「まだわからない・どちらでもよい」を選べます。その回答から好みを決めつけることはありません。</p>
   <p class="muted" sec:authorize="isAuthenticated()">結果とおすすめは今回の回答から作ります。保存済みの好みは、今回出た特徴の点数だけを更新し、今回出なかった過去の特徴は残します。マイページでは、これまでに保存された傾向を確認できます。</p>
-  <p class="muted" sec:authorize="isAnonymous()" th:if="${guestActive}">結果は<a th:href="@{/guest}">このブラウザの記録</a>に最大30件まで保存します。上限後も結果の確認と好みカードの画像保存を利用できます。</p>
+  <p class="muted" sec:authorize="isAnonymous()" th:if="${guestActive}">結果は<a th:href="@{/guest}">このブラウザの記録</a>に最大30件まで保存し、最新の結果を見返せます。上限後も結果の確認と好みカードの画像保存を利用できます。</p>
   <p class="muted" sec:authorize="isAnonymous()" th:unless="${guestActive}">登録なしで診断できます。結果を残したいときは、結果画面からブラウザに保存できます。</p>
 
   <p class="error" role="alert" th:if="${diagnosisError}" th:text="${diagnosisError}"></p>

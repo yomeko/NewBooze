@@ -31,7 +31,7 @@
       <input id="search-keyword" name="keyword" type="search" th:value="${keyword}"
              placeholder="銘柄・酒蔵・地域から探す">
     </div>
-    <details class="search-options" th:open="${!#strings.isEmpty(name) or !#strings.isEmpty(selectedType) or !#strings.isEmpty(selectedTaste) or !#strings.isEmpty(selectedPriceRange) or selectedSort != 'recommended'}">
+    <details class="search-options" th:open="${!#strings.isEmpty(name) or !#strings.isEmpty(selectedType) or !#strings.isEmpty(selectedTaste) or !#strings.isEmpty(selectedPriceRange) or (selectedSort != 'recommended' and selectedSort != 'standard')}">
       <summary>味・価格などで絞り込む</summary>
       <div class="search-advanced">
         <div class="search-field">
@@ -69,7 +69,8 @@
         <div class="search-field">
           <label for="search-sort">並び順</label>
           <select id="search-sort" name="sort">
-            <option value="recommended" th:selected="${selectedSort == 'recommended'}" th:text="${personalized} ? '好みに合わせた順' : '標準順'">標準順</option>
+            <option value="standard" th:selected="${selectedSort == 'standard'}">標準順</option>
+            <option value="recommended" th:unless="${guestEntry}" th:selected="${selectedSort == 'recommended'}">好みに合わせた順</option>
             <option value="ratingDesc" th:selected="${selectedSort == 'ratingDesc'}">平均評価が高い順</option>
             <option value="ratingAsc" th:selected="${selectedSort == 'ratingAsc'}">平均評価が低い順</option>
             <option value="reviewCount" th:selected="${selectedSort == 'reviewCount'}">評価件数が多い順</option>
@@ -80,6 +81,7 @@
         </div>
       </div>
       <p class="search-price-note">価格帯・価格順は、720ml一本の掲載価格でそろえます。容量や価格が未確認の銘柄は価格比較の対象外です。</p>
+      <p class="search-price-note" th:unless="${guestEntry}">「好みに合わせた順」は診断や保存した銘柄を手がかりにします。手がかりが足りない場合は標準順です。</p>
     </details>
     <div class="search-actions">
       <button class="button primary">検索</button>
@@ -119,7 +121,11 @@
   </div>
 
   <!-- 該当0件の場合のメッセージ表示 -->
-  <p th:if="${result.totalElements == 0}" class="empty">条件に合う日本酒が見つかりませんでした。</p>
+  <div th:if="${result.totalElements == 0}" class="empty">
+    <p>条件に合う日本酒が見つかりませんでした。</p>
+    <p>銘柄名を短くする、味・価格の条件を一つ外すなどを試せます。</p>
+    <a th:href="@{/search}">すべての条件を解除して探す</a>
+  </div>
 
   <!--
     ページネーション。
@@ -128,17 +134,17 @@
   -->
   <nav class="pagination search-pagination" aria-label="検索結果のページ" th:if="${result.totalPages > 1}">
     <a th:if="${result.hasPrevious}"
-       th:href="@{/search(name=${name},keyword=${keyword},type=${selectedType},taste=${selectedTaste},priceRange=${selectedPriceRange},sort=${selectedSort},page=${result.pageNumber - 1})}">← 前へ</a>
+       th:href="@{/search(name=${name},keyword=${keyword},type=${selectedType},taste=${selectedTaste},priceRange=${selectedPriceRange},sort=${selectedSort},page=${result.pageNumber - 1})} + '#search-results'">← 前へ</a>
 
     <!-- 現在ページから次の5ページまでを表示し、最終ページを超えないようにする。 -->
     <a th:each="number : ${#numbers.sequence(result.pageNumber, result.pageNumber + 5 < result.totalPages ? result.pageNumber + 5 : result.totalPages - 1)}"
        th:classappend="${number == result.pageNumber} ? ' current'"
        th:attr="aria-current=${number == result.pageNumber} ? 'page' : null"
-       th:href="@{/search(name=${name},keyword=${keyword},type=${selectedType},taste=${selectedTaste},priceRange=${selectedPriceRange},sort=${selectedSort},page=${number})}"
+       th:href="@{/search(name=${name},keyword=${keyword},type=${selectedType},taste=${selectedTaste},priceRange=${selectedPriceRange},sort=${selectedSort},page=${number})} + '#search-results'"
        th:text="${number + 1}"></a>
 
     <a th:if="${result.hasNext}"
-       th:href="@{/search(name=${name},keyword=${keyword},type=${selectedType},taste=${selectedTaste},priceRange=${selectedPriceRange},sort=${selectedSort},page=${result.pageNumber + 1})}">次へ →</a>
+       th:href="@{/search(name=${name},keyword=${keyword},type=${selectedType},taste=${selectedTaste},priceRange=${selectedPriceRange},sort=${selectedSort},page=${result.pageNumber + 1})} + '#search-results'">次へ →</a>
   </nav>
 </main>
 

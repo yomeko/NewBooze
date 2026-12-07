@@ -110,13 +110,16 @@ public class SakeSearchController {
                 ? recommendations.profile(userId, guestToken) : null;
         var result = profile == null ? catalogService.search(keyword, name, type, minPrice, maxPrice, taste, sort, page)
                 : catalogService.search(keyword, name, type, minPrice, maxPrice, taste, sort, page, profile);
+        boolean personalized = profile != null && profile.hasSignals();
+        // 保存後に好みの手がかりが増えても、閲覧中の標準順とページを変えない。
+        String navigationSort = "recommended".equals(sort) && !personalized ? "standard" : sort;
         model.addAttribute("result", result);
         model.addAttribute("guestEntry", principal == null && !guestActive);
-        model.addAttribute("personalized", profile != null && profile.hasSignals());
+        model.addAttribute("personalized", personalized);
         model.addAttribute("cardPrices", pages.cardPrices(result.content()));
         model.addAttribute("searchQuery", SakeSearchQuery.encoded(SakeSearchQuery.parameters(Map.of(
                 "keyword", keyword, "name", name, "type", type, "taste", taste,
-                "priceRange", priceRange, "sort", sort, "page", Integer.toString(result.pageNumber())))));
+                "priceRange", priceRange, "sort", navigationSort, "page", Integer.toString(result.pageNumber())))));
         model.addAttribute("types", catalogService.types());
         model.addAttribute("tastes", tastes);
         // 画面再表示時に検索条件を保持するため、入力値をそのまま画面へ戻す
@@ -125,7 +128,7 @@ public class SakeSearchController {
         model.addAttribute("selectedType", type);
         model.addAttribute("selectedTaste", taste);
         model.addAttribute("selectedPriceRange", priceRange);
-        model.addAttribute("selectedSort", sort);
+        model.addAttribute("selectedSort", navigationSort);
         return "search"; // templates/search.html を返す
     }
 

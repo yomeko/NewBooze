@@ -122,6 +122,7 @@ class SakeSearchRenderingTests {
                 "", null, Map.of("辛口", 2), null, 0);
         var profile = mock(SearchRecommendationService.Profile.class);
         when(guests.isActive(guestCookie.getValue())).thenReturn(true);
+        when(profile.hasSignals()).thenReturn(true);
         when(recommendations.profile(null, guestCookie.getValue())).thenReturn(profile);
         when(catalog.search("", "", "", null, null, "", "recommended", 0, profile))
                 .thenReturn(new SakePageDto(List.of(sake), 0, 1, 1, Map.of(1L, "最近検索した「辛口」が重なります。")));
@@ -139,6 +140,25 @@ class SakeSearchRenderingTests {
         verify(recommendations, times(1)).profile(null, guestCookie.getValue());
     }
 
+    @Test void standardNavigationKeepsItsOrderAfterBrowserSavingBegins() throws Exception {
+        var sake = new Sake(10, "検証用", "", "", "純米", "新潟県", 15, 1800,
+                "", null, Map.of("フルーティー", 2), null, 0);
+        var page = new SakePageDto(List.of(sake), 1, 2, 7);
+        when(catalog.search("", "", "", null, null, "フルーティー", "recommended", 1)).thenReturn(page);
+        when(catalog.search("", "", "", null, null, "フルーティー", "standard", 1)).thenReturn(page);
+        var initial = mvc.perform(get("/search").param("taste", "フルーティー").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(model().attribute("selectedSort", "standard"))
+                .andReturn().getModelAndView().getModel();
+        assertThat(initial.get("searchQuery").toString()).contains("sort=standard", "page=1");
+        when(guests.isActive(guestCookie.getValue())).thenReturn(true);
+        var restored = mvc.perform(get("/search").cookie(guestCookie).param("taste", "フルーティー")
+                        .param("sort", "standard").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(model().attribute("selectedSort", "standard"))
+                .andReturn().getModelAndView().getModel();
+        assertThat(restored.get("result")).isEqualTo(initial.get("result"));
+        verifyNoInteractions(recommendations);
+    }
+
     @Test void paginationKeepsEveryConditionAndMarksCurrentPage() throws Exception {
         when(catalog.search("新潟", "山", "純米", 1500, 2999, "辛口", "priceAsc", 1))
                 .thenReturn(new SakePageDto(List.of(), 1, 3, 15));
@@ -154,6 +174,7 @@ class SakeSearchRenderingTests {
         for (var link : links) {
             String url = java.net.URLDecoder.decode(link.group(1).replace("&amp;", "&"), StandardCharsets.UTF_8);
             var query = UriComponentsBuilder.fromUriString(url).build().getQueryParams();
+            assertThat(UriComponentsBuilder.fromUriString(url).build().getFragment()).isEqualTo("search-results");
             assertThat(query).containsEntry("keyword", List.of("新潟"))
                     .containsEntry("name", List.of("山")).containsEntry("type", List.of("純米"))
                     .containsEntry("taste", List.of("辛口")).containsEntry("priceRange", List.of("1500-2999"))

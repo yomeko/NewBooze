@@ -7,7 +7,7 @@
 .sake-heading-row h1 { flex: 1 1 240px; margin: 0; }
 .sake-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .sake-header-actions form { margin: 0; }
-.sake-detail .sake-favorite { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; font-size: 1.6rem; color: var(--red); }
+.sake-detail .sake-favorite { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-height: 48px; padding: 8px 12px; border-radius: 6px; font-size: .9rem; color: var(--red); }
 /* お気に入り登録中のボタンを強調する。登録状態はHTMLのaria-pressedで指定する。 */
 .sake-detail .sake-favorite[aria-pressed='true'] { background: #f7e0dc; }
 .sake-eyebrow { font-size: .8rem; letter-spacing: .15em; color: var(--red); margin: 0 0 32px; }
@@ -116,3 +116,7 @@
 .sake-product-layout:not(:has(.sake-product-photo)) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .sake-product-layout:not(:has(.sake-product-photo)) .sake-product-sidebar { position: static; }
 .sake-product-layout:not(:has(.sake-product-photo)) .sake-header-actions { justify-content: flex-start; margin-top: 20px; }
+
+.sake-action-group { margin-block: 16px; }
+.sake-prepurchase { margin: 12px 0 0; font-size: 13px; }
+.sake-prepurchase a { display: inline-block; padding-block: 4px; }
