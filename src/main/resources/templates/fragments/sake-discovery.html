@@ -13,6 +13,10 @@
     </div>
     <p th:if="${discovery == null}" class="muted">日本酒の登録を準備しています。登録後に一本をご紹介します。</p>
     <th:block th:if="${discovery != null}">
+    <div class="gacha-draw-controls" th:if="${standalone}">
+      <a class="button primary" th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
+      <p class="gacha-note">同じ銘柄が出る場合もあります。直近10回の結果は一時的に保持します。</p>
+    </div>
     <div class="card-grid discovery-grid">
       <article class="sake-card" th:with="sake=${discovery.sake}">
         <p class="eyebrow">ランダムに選んだ一本</p>
@@ -33,6 +37,13 @@
         <p class="muted" th:text="${sake.region}"></p>
         <p th:text="${sake.description}"></p>
         <p class="discovery-reason" th:text="|似ている理由：${#strings.listJoin(discovery.similar.matchingTags, '・')}のタグが共通しています。|"></p>
+        <details class="gacha-term-help" th:if="${standalone}">
+          <summary>共通する味の言葉を確認</summary>
+          <dl><div th:each="tag : ${discovery.similar.matchingTags}">
+            <dt th:text="${tag}"></dt>
+            <dd th:text="${T(com.example.demo.dto.TastePresentation).termDescription(tag)}"></dd>
+          </div></dl>
+        </details>
         <a class="sake-card-detail-link" th:href="@{/sake/{id}(id=${sake.id})}" th:attr="aria-label=|${sake.name}の詳細を見る|">詳しく見る →</a>
       </article>
       <div class="discovery-unavailable" th:if="${discovery.similar == null}">

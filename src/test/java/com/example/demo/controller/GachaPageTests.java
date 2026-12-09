@@ -20,6 +20,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -28,7 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** 実際のテンプレートと認可設定を通し、DBに依存せず新旧のガチャ画面を確認する。 */
-@WebMvcTest(HomeController.class)
+@WebMvcTest({HomeController.class, GachaController.class})
 @Import(SecurityConfig.class)
 class GachaPageTests {
     @Autowired MockMvc mvc;
@@ -49,7 +50,7 @@ class GachaPageTests {
         when(discovery.discover()).thenReturn(Optional.of(pair));
         when(discovery.majorReferences()).thenReturn(List.of(reference));
 
-        mvc.perform(get(path)).andExpect(status().isOk())
+        var rendered = mvc.perform(get(path)).andExpect(status().isOk())
                 .andExpect(view().name(path.equals("/") ? "home" : "gacha"))
                 .andExpect(model().attribute("discovery", pair))
                 .andExpect(content().string(containsString("発見した一本")))
@@ -60,7 +61,13 @@ class GachaPageTests {
                 .andExpect(content().string(containsString("https://example.com/product")))
                 .andExpect(content().string(containsString("メジャー銘柄の選定基準と出典")))
                 .andExpect(content().string(containsString("href=\"/gacha\"")))
-                .andExpect(content().string(containsString("href=\"" + path + "?draw=")));
+                .andExpect(content().string(containsString("href=\"" + path + "?draw=")))
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        if (path.equals("/gacha")) {
+            assertThat(rendered).contains("/css/gacha.css", "gacha-draw-controls", "gacha-term-help");
+        } else {
+            assertThat(rendered).doesNotContain("/css/gacha.css", "gacha-draw-controls", "gacha-term-help");
+        }
         verify(discovery).discover();
         verify(discovery).majorReferences();
     }
@@ -114,5 +121,55 @@ class GachaPageTests {
 
     private static Sake sake(long id, String name) {
         return new Sake(id, name, "", "", "純米", "", 15, 0, "", "", Map.of("甘口", 3), null, 0);
+    }
+
+    @Test void revisitingADrawKeepsBothCandidatesUntilAnExplicitNewDraw() throws Exception {
+        var session = new MockHttpSession();
+        var reference = new SakeDiscoveryService.MajorReference("比較の定番", "公式情報と取扱店を確認",
+                "https://example.com/product", "https://example.com/shops", "2026-10-09");
+        var first = new SakeDiscoveryService.Discovery(sake(30, "最初の一本"),
+                new SakeDiscoveryService.MajorMatch(sake(1, "最初の比較"), 1, List.of("甘口"), reference));
+        var second = new SakeDiscoveryService.Discovery(sake(31, "次の一本"),
+                new SakeDiscoveryService.MajorMatch(sake(2, "次の比較"), 1, List.of("甘口"), reference));
+        when(discovery.discover()).thenReturn(Optional.of(first), Optional.of(second));
+        var initial = mvc.perform(get("/gacha").session(session)).andExpect(status().isOk()).andReturn();
+        String draw = initial.getModelAndView().getModel().get("nextDraw").toString();
+        mvc.perform(get("/gacha").session(session).param("draw", draw))
+                .andExpect(model().attribute("discovery", second));
+        mvc.perform(get("/gacha").session(session)).andExpect(model().attribute("discovery", first));
+        mvc.perform(get("/gacha").session(session).param("draw", draw.toUpperCase(java.util.Locale.ROOT)))
+                .andExpect(model().attribute("discovery", second));
+        mvc.perform(get("/gacha").session(session).param("draw", "not-a-draw"))
+                .andExpect(model().attribute("discovery", first));
+        verify(discovery, times(2)).discover();
+    }
+
+    @Test void drawsArePerSessionAndHomeStillRedrawsOnEveryVisit() throws Exception {
+        var first = new SakeDiscoveryService.Discovery(sake(30, "一本目"), null);
+        var second = new SakeDiscoveryService.Discovery(sake(31, "二本目"), null);
+        when(discovery.discover()).thenReturn(Optional.of(first), Optional.of(second));
+        mvc.perform(get("/gacha").session(new MockHttpSession())).andExpect(model().attribute("discovery", first));
+        mvc.perform(get("/gacha").session(new MockHttpSession())).andExpect(model().attribute("discovery", second));
+        var home = new MockHttpSession();
+        mvc.perform(get("/").session(home));
+        mvc.perform(get("/").session(home));
+        verify(discovery, times(4)).discover();
+    }
+
+    @Test void oldDrawsAreBoundedAndAnEmptyCatalogCanRecover() throws Exception {
+        var session = new MockHttpSession();
+        var result = new SakeDiscoveryService.Discovery(sake(30, "登録された一本"), null);
+        when(discovery.discover()).thenReturn(Optional.of(result));
+        String first = java.util.UUID.randomUUID().toString();
+        mvc.perform(get("/gacha").session(session).param("draw", first));
+        for (int i = 0; i < 10; i++) mvc.perform(get("/gacha").session(session)
+                .param("draw", java.util.UUID.randomUUID().toString())).andExpect(status().isOk());
+        mvc.perform(get("/gacha").session(session).param("draw", first));
+        verify(discovery, times(12)).discover();
+
+        when(discovery.discover()).thenReturn(Optional.empty(), Optional.of(result));
+        var empty = new MockHttpSession();
+        mvc.perform(get("/gacha").session(empty)).andExpect(model().attribute("discovery", nullValue()));
+        mvc.perform(get("/gacha").session(empty)).andExpect(model().attribute("discovery", result));
     }
 }

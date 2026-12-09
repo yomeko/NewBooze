@@ -1,0 +1,11 @@
+/* 専用ページだけに適用し、ホームのガチャ表示は保つ。 */
+.gacha-page .gacha-draw-controls { margin: 20px 0 24px; }
+.gacha-page .gacha-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.gacha-page .gacha-term-help { margin: 12px 0; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: transparent; }
+.gacha-page .gacha-term-help summary { cursor: pointer; color: var(--red); padding: 4px 0; }
+.gacha-page .gacha-term-help dl { margin-bottom: 0; }
+.gacha-page .gacha-term-help dt { font-weight: 700; }
+.gacha-page .gacha-term-help dd { margin: 4px 0 12px; font-size: 14px; }
+/* 用語の開閉をカード全面リンクで覆わない。 */
+.gacha-page .sake-card-detail-link::after { content: none; }
+.gacha-page .sake-card-detail-link:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; }

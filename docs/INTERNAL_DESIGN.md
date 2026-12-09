@@ -1,6 +1,6 @@
 # 一升の出会い 内部設計書
 
-版数 第2.4版　更新日 2026年12月9日
+版数 第2.5版　更新日 2026年12月9日
 
 本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは29テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルを追加した。
 
@@ -8,7 +8,7 @@
 
 ### 1.1 目的と対象
 
-要件定義書 第2.7版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第1.5版、DB設計は第0.3版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第2.8版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第1.6版、DB設計は第0.3版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
@@ -43,7 +43,7 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 | パッケージ | 主なクラスと役割 |
 |---|---|
 | com.example.demo | IsshoNoDeaiApplication |
-| controller | Home、SakeSearch、Diagnosis、Auth、MyPage、Admin等のController |
+| controller | Home、Gacha、SakeSearch、Diagnosis、Auth、MyPage、Admin等のController |
 | service | SakeCatalog、SakeDiscovery、SakePage、SakeInteraction、ProductImagePublication、会員登録・メール認証、PasswordReset、Analytics等のService、AnalyticsRequestPolicy |
 | repository | Spring Data JPA Repository 17クラスとJdbcTemplateのAnalyticsRepository |
 | entity | JPA Entity 17クラスと複合IDクラス |
@@ -105,7 +105,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 | 画面とテンプレート | 主要内容 |
 |---|---|
 | ホーム home.html | 診断・検索、3トピック、NEWS（お知らせがない場合は空表示）、ガイド導線、ランダム1件と類似メジャー1件 |
-| お酒ガチャ gacha.html | ホームと共通の抽選結果・比較・出典・再抽選、ホームへの戻り先 |
+| お酒ガチャ gacha.html | 既存抽選・比較・出典、最大10回分の一時保持、再抽選と用語の開閉、ホームへの戻り先 |
 | ガイド guide.html | 6段階の目次・本文・次の段階・出典、銘柄と元画面への戻り先 |
 | 検索 search.html | 現在の検索条件の表示・保持、条件解除、6件のページング |
 | 商品 detail.html | 基本情報と容量別価格、紹介、タグ、購入先、レビューとお気に入り |
@@ -217,7 +217,7 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | メソッド | URL | 処理 |
 |---|---|---|
 | GET | / | HomeControllerのランダム比較 |
-| GET | /gacha | HomeControllerのお酒ガチャ専用画面、匿名で閲覧・再抽選 |
+| GET | /gacha | GachaControllerの専用画面、匿名で閲覧・再抽選、結果を一時保持 |
 | POST | /search | 明示したタグ検索を記録し、条件付きGETへ移動 |
 | GET | /guest | このブラウザの記録、保存開始の案内 |
 | POST | /guest/start | ブラウザ保存を開始し指定画面へ移動 |
@@ -295,7 +295,11 @@ recommendは今回の点数と表示時点のsake_tags.scoreを比較し、コ�
 
 ### 7.2 ホーム・お酒ガチャの抽選とメジャー候補
 
-HomeControllerはGET /とGET /gachaで同じaddDiscoveryを呼び、SakeDiscoveryServiceの結果、出典、次回抽選用UUIDを渡す。home.htmlとgacha.htmlは共通部品fragments/sake-discovery.htmlを使い、画面に合わせて見出しの階層と再抽選先だけを切り替える。再抽選は/?draw=…#discoveryまたは/gacha?draw=…#discoveryへのGETで行い、drawは乱数の種や保存IDには使わない。同じ銘柄が再度選ばれる場合もある。共通ナビ・その他メニュー・ホームのガチャ欄から/gachaへ進める。専用ページは現在地をaria-currentで示し、既存のPV集計対象に含める。独立したJSON APIやDBテーブルは追加しない。
+HomeControllerはGET /で従来のaddDiscoveryを呼び、表示ごとにSakeDiscoveryService.discoverを実行する。GET /gachaは専用のGachaControllerへ分離する。初回またはUUID形式でないdrawはinitialキー、UUID形式のdrawは小文字化した抽選キーとして扱う。乱数の種やDB保存IDには使わない。同じ銘柄が再度選ばれる場合もあり、ホームの/?draw=…#discoveryと毎回の抽選は変更しない。
+
+GachaControllerはHTTPセッション内のLinkedHashMapに抽選キーとDiscoveryの2候補を保持する。同じキーの結果を再利用し、新しいキーだけで既存のdiscoverを実行する。初回分を含め最大10件とし、超過時は挿入順で最古の結果を除く。同一セッションへの重複要求は同期して上書きを防ぐ。空結果は保持せず、登録後の再読込で再取得する。セッション失効・上限超過で失われた結果は再表示時に抽選し直す。
+
+home.htmlとgacha.htmlはfragments/sake-discovery.htmlを共有する。専用表示を示すstandalone条件で、説明直後と下部に同じnextDrawの/gacha?draw=…#discoveryを置き、共通タグの理由の直後にnative detailsの用語欄を表示する。説明は既存のTastePresentation.termDescriptionを使う。gacha.cssは/gachaだけで読み込み、カード全面リンクを解除し、用語の開閉・詳細への移動とフォーカス枠を保つ。追加UIはホームに表示しない。共通ナビ・その他メニュー・ホームのガチャ欄から/gachaへ進め、現在地のaria-currentと既存のPV集計対象を維持する。共通CSS・JS、独立したJSON API、DB定義は変更しない。
 
 SakeDiscoveryService.discoverはcatalog.allで登録済みの基本情報とタグを取得し、ThreadLocalRandom.nextIntで1銘柄を等確率に選ぶ。価格やレビューは抽選・類似選定に使用しない。選んだ銘柄と、similarMajorで選ぶ1件をDiscovery recordで渡す。
 
@@ -345,6 +349,8 @@ DBとuploads/sake、利用する外部JSONをバックアップする。接続�
 
 Gradleの全テストでDB接続・表示・権限・保存・画像等を検証する。追加テストはメジャー候補限定、本人除外、タグ比率、同点、タグ不足、空・1件カタログ、匿名ガイドと比較画面を扱う。JSテストは診断、トピック、プロフィール画像を確認する。PC・スマートフォン幅で目次と比較表示を確認する。2026年12月7日は3役のAIによる評価・修正・検証を5回行い、全327テストとbootJarが成功した。記録はREVIEW_CYCLES_20261207.mdを参照する。実ユーザー評価、公開デプロイ、DBスキーマ適用は実施したと扱わない。
 
+2026年12月9日はガチャページだけを対象に、UI・UX・制作意義の3役による評価・修正・検証を2回（計6評価）行った。詳細から戻ると結果が変わる問題、再抽選操作の位置、共通タグの用語説明を修正し、第2回では新たな必須修正はなかった。関連27テストに加え、検証用の10銘柄入りコピーDB（3307）で全338テスト（失敗・エラー・スキップ0）とbootJarが成功した。今回の評価記録はGACHA_REVIEW_20261209.mdを参照する。実ユーザー調査、公開環境の確認、本番DBへの適用を完了したとは扱わない。
+
 人気・閲覧数のテストはタグ重みによらない加算、タグ変更後の過去集計、ランキングの上限と同点順、日本時間の日付境界と14日間の0件補完、登録済み転送先、管理者権限、ボット・先読み・エラー等の除外、集計障害時の継続を対象とする。ブラウザでは管理トップのPC・スマートフォン表示、タグ別の開閉、日別の折れ線と全14日分の件数一覧、JavaScript無効時の表示を確認する。実行済みの結果は作業完了報告と検証記録で示す。
 
 残課題は公開環境の接続・運用確認、サービス終了・データ削除の実施計画、酒蔵と商品の情報・写真利用条件の確認、利用者調査と評価である。全カタログを読む推薦・比較は現行規模向けで、件数増加時は取得件数・キャッシュ・索引を見直す。公開準備の状況はPUBLICATION.mdを参照する。
@@ -353,6 +359,8 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 
 
 ## 9 改版履歴
+
+2026年12月9日：第2.5版。ガチャだけの3役評価・修正・検証を2回実施。専用Controllerと最大10回分のセッション内保持、上部の再抽選リンク、共通タグの開閉式説明を追加。ホーム・抽選確率・比較選定・DB構造は維持する。
 
 2026年12月9日：第2.4版。お酒ガチャのGET /gacha、共有テンプレート、匿名アクセス、導線、PV対象を追加。抽選サービス・カタログ取得・DB構造は維持する。
 
