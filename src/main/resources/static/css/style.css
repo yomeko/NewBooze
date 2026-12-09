@@ -1238,7 +1238,8 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .guide-step h2 { font-size: clamp(22px, 3vw, 28px); }
 .guide-next { display: inline-block; padding: 12px 0; }
 .guide-source { font-size: 14px; }
-.home-page .discovery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 960px; margin: auto; }
+.home-page .discovery-grid, .gacha-page .discovery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 960px; margin: auto; }
+.discovery-grid .sake-card { min-width: 0; overflow-wrap: anywhere; }
 .discovery-reason { border-top: 1px solid var(--gold); padding-top: 14px; }
 .discovery-unavailable { padding: 28px; align-self: center; }
 .discovery-criteria { margin-top: 28px; line-height: 1.9; }
@@ -1246,7 +1247,7 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .discovery-criteria li { margin-bottom: 16px; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .guide-index ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-page .discovery-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-page .discovery-grid, .gacha-page .discovery-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* 診断結果の4象限と、タッチ・キーボードで開ける用語ポップオーバー。 */
@@ -1269,7 +1270,8 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 /* ホームの見出しをゴシック体に統一し、装飾の影を外す。 */
 .topics > .section-heading h2, .news h2 { font-family: 'Zen Kaku Gothic New', sans-serif; font-size: clamp(28px, 4vw, 40px); font-weight: 700; letter-spacing: .06em; }
 .news-empty { margin: 0; padding: 24px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted, #626a65); }
-.home-page .button, .home-page .sake-card, .home-page .sake-card:hover, .home-page .header-search:focus-within { box-shadow: none; }
+.home-page .button, .home-page .sake-card, .home-page .sake-card:hover, .home-page .header-search:focus-within,
+.gacha-page .button, .gacha-page .sake-card, .gacha-page .sake-card:hover { box-shadow: none; }
 
 .quadrant-cell span { font-size: clamp(12px, 2.8vw, 16px); letter-spacing: 0; }
 
@@ -1305,7 +1307,7 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .menu-toggle[aria-expanded="true"] .menu-line-top { transform: rotate(45deg) translateY(4px); }
 .menu-toggle[aria-expanded="true"] .menu-line-bottom { transform: rotate(-45deg) translateY(-4px); }
 .site-header .menu-toggle:focus-visible { outline-color: var(--gold); }
-.home-page > main > .section, .home-page > main > .hero { max-width: 1240px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 48px); }
+.home-page > main > .section, .home-page > main > .hero, .gacha-page > main > .section { max-width: 1240px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 48px); }
 .page { padding-inline: clamp(20px, 4vw, 48px); }
 .auth-page { align-items: flex-start; padding-block: clamp(32px, 5vw, 64px); }
 .auth-card { max-width: 560px; }

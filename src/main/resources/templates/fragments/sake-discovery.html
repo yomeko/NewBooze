@@ -1,0 +1,61 @@
+<!-- ホームと専用ページで同じ抽選結果・比較・出典を表示する。再抽選先だけを切り替える。 -->
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+  <section class="section" id="discovery" aria-labelledby="discovery-title" th:fragment="discovery(drawPath, standalone)">
+    <a class="back" th:if="${standalone}" th:href="@{/}">← ホームへ</a>
+    <div class="section-heading">
+      <p class="eyebrow">SAKE GACHA</p>
+      <h1 id="discovery-title" th:if="${standalone}">お酒ガチャ</h1>
+      <h2 id="discovery-title" th:unless="${standalone}">お酒ガチャ</h2>
+      <p class="lead">今日出会う一本を引いて、似ている定番と見比べてみましょう。</p>
+      <a class="button" th:unless="${standalone}" th:href="@{/gacha}">お酒ガチャ専用ページへ →</a>
+    </div>
+    <p th:if="${discovery == null}" class="muted">日本酒の登録を準備しています。登録後に一本をご紹介します。</p>
+    <th:block th:if="${discovery != null}">
+    <div class="card-grid discovery-grid">
+      <article class="sake-card" th:with="sake=${discovery.sake}">
+        <p class="eyebrow">ランダムに選んだ一本</p>
+        <p class="badge" th:text="${sake.type}"></p>
+        <h3 th:text="${sake.name}"></h3>
+        <div th:replace="~{fragments/sake-comparison :: comparison(sake=${sake})}"></div>
+        <p class="muted" th:text="${sake.region}"></p>
+        <p th:text="${sake.description}"></p>
+        <!-- th:href の (id=${sake.id}) 記法：URLの{id}プレースホルダーに値を埋め込む -->
+        <a class="sake-card-detail-link" th:href="@{/sake/{id}(id=${sake.id})}"
+           th:attr="aria-label=|${sake.name}の詳細を見る|">詳しく見る →</a>
+      </article>
+      <article class="sake-card" th:if="${discovery.similar != null}" th:with="sake=${discovery.similar.sake}">
+        <p class="eyebrow">似ているメジャー銘柄</p>
+        <p class="badge" th:text="${sake.type}"></p>
+        <h3 th:text="${sake.name}"></h3>
+        <div th:replace="~{fragments/sake-comparison :: comparison(sake=${sake})}"></div>
+        <p class="muted" th:text="${sake.region}"></p>
+        <p th:text="${sake.description}"></p>
+        <p class="discovery-reason" th:text="|似ている理由：${#strings.listJoin(discovery.similar.matchingTags, '・')}のタグが共通しています。|"></p>
+        <a class="sake-card-detail-link" th:href="@{/sake/{id}(id=${sake.id})}" th:attr="aria-label=|${sake.name}の詳細を見る|">詳しく見る →</a>
+      </article>
+      <div class="discovery-unavailable" th:if="${discovery.similar == null}">
+        <h3>似ているメジャー銘柄は準備中です</h3>
+        <p>比較できる共通の味わいタグが、まだ登録されていません。</p>
+        <a th:href="@{/search}">ほかの日本酒をさがす →</a>
+      </div>
+    </div>
+    <p class="muted">登録された味わいタグの近さから選んでいます。実際の味の感じ方には個人差があります。</p>
+    <a class="button" th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
+    </th:block>
+    <details class="discovery-criteria">
+      <summary>メジャー銘柄の選定基準と出典</summary>
+      <p>このサイトでは、公式の商品情報と購入先の案内を確認し、定番として比較しやすい銘柄を編集者が選んでいます。売上や知名度の順位を示すものではありません。在庫は販売店でご確認ください。</p>
+      <ul>
+        <li th:each="ref : ${majorReferences}">
+          <strong th:text="${ref.name}"></strong>：<span th:text="${ref.reason}"></span>
+          <a th:href="${ref.productUrl}" target="_blank" rel="noopener noreferrer">公式商品情報 →</a> ／
+          <a th:href="${ref.retailerUrl}" target="_blank" rel="noopener noreferrer">公式の購入先案内 →</a>
+          <span class="muted" th:text="|（確認日 ${ref.checkedOn}）|"></span>
+        </li>
+      </ul>
+    </details>
+  </section>
+</body>
+</html>

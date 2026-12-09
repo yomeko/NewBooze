@@ -43,7 +43,7 @@
     <a th:href="@{/diagnosis}" th:attr="aria-current=${currentPage == 'diagnosis'} ? 'page' : null">日本酒診断</a>
     <a th:href="@{/guide}" th:attr="aria-current=${currentPage == 'guide'} ? 'page' : null">初心者ガイド</a>
     <a class="nav-secondary" th:href="@{/ranking}" th:attr="aria-current=${currentPage == 'ranking'} ? 'page' : null">ランキング<span sec:authorize="isAnonymous()" class="member-label">会員限定</span></a>
-    <a class="nav-gacha" th:href="@{/} + '#discovery'">お酒ガチャ<span class="nav-new">NEW</span></a>
+    <a class="nav-gacha" th:href="@{/gacha}" th:attr="aria-current=${currentPage == 'gacha'} ? 'page' : null">お酒ガチャ<span class="nav-new">NEW</span></a>
     <a class="nav-secondary" th:href="@{/pairings}" th:attr="aria-current=${currentPage == 'pairings'} ? 'page' : null">おつまみ・酒器<span sec:authorize="isAnonymous()" class="member-label">会員限定</span></a>
     <a class="nav-secondary" th:href="@{/goods}" th:attr="aria-current=${currentPage == 'goods'} ? 'page' : null">関連商品<span sec:authorize="isAnonymous()" class="member-label">会員限定</span></a>
   </nav>
@@ -68,7 +68,7 @@
         <a th:href="@{/ranking}"><span>ランキング <small sec:authorize="isAnonymous()" class="member-label">会員限定</small></span><span aria-hidden="true">›</span></a>
         <a th:href="@{/pairings}"><span>おつまみ・酒器 <small sec:authorize="isAnonymous()" class="member-label">会員限定</small></span><span aria-hidden="true">›</span></a>
         <a th:href="@{/goods}"><span>関連商品 <small sec:authorize="isAnonymous()" class="member-label">会員限定</small></span><span aria-hidden="true">›</span></a>
-        <a th:href="@{/} + '#discovery'"><span>お酒ガチャ</span><span aria-hidden="true">›</span></a>
+        <a th:href="@{/gacha}" th:attr="aria-current=${currentPage == 'gacha'} ? 'page' : null"><span>お酒ガチャ</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/posts}" th:attr="aria-current=${currentPage == 'posts'} ? 'page' : null"><span>飲酒投稿</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/brewery-map}" th:attr="aria-current=${currentPage == 'brewery-map'} ? 'page' : null"><span>酒蔵のマップ</span><span aria-hidden="true">›</span></a>
         <a th:href="@{/contact}"><span>お問い合わせ</span><span aria-hidden="true">›</span></a>

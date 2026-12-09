@@ -1,0 +1,118 @@
+package com.example.demo.controller;
+
+import com.example.demo.config.PublicationInformation;
+import com.example.demo.config.SecurityConfig;
+import com.example.demo.model.Sake;
+import com.example.demo.repository.UserRepository;
+import com.example.demo.security.AuthenticationRateLimiter;
+import com.example.demo.service.AnalyticsService;
+import com.example.demo.service.SakeCatalogService;
+import com.example.demo.service.SakeDiscoveryService;
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** 実際のテンプレートと認可設定を通し、DBに依存せず新旧のガチャ画面を確認する。 */
+@WebMvcTest(HomeController.class)
+@Import(SecurityConfig.class)
+class GachaPageTests {
+    @Autowired MockMvc mvc;
+    @MockitoBean SakeDiscoveryService discovery;
+    @MockitoBean SakeCatalogService catalog;
+    @MockitoBean PublicationInformation publication;
+    @MockitoBean UserRepository users;
+    @MockitoBean AuthenticationRateLimiter limiter;
+    @MockitoBean AnalyticsService analytics;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/gacha"})
+    void anonymousPagesReuseThePairDetailsAndEvidence(String path) throws Exception {
+        var reference = new SakeDiscoveryService.MajorReference("比較の定番", "公式情報と取扱店を確認",
+                "https://example.com/product", "https://example.com/shops", "2026-10-09");
+        var pair = new SakeDiscoveryService.Discovery(sake(30, "発見した一本"),
+                new SakeDiscoveryService.MajorMatch(sake(1, "比較の定番"), 1, List.of("甘口"), reference));
+        when(discovery.discover()).thenReturn(Optional.of(pair));
+        when(discovery.majorReferences()).thenReturn(List.of(reference));
+
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(view().name(path.equals("/") ? "home" : "gacha"))
+                .andExpect(model().attribute("discovery", pair))
+                .andExpect(content().string(containsString("発見した一本")))
+                .andExpect(content().string(containsString("比較の定番")))
+                .andExpect(content().string(containsString("似ている理由：甘口")))
+                .andExpect(content().string(containsString("href=\"/sake/30\"")))
+                .andExpect(content().string(containsString("href=\"/sake/1\"")))
+                .andExpect(content().string(containsString("https://example.com/product")))
+                .andExpect(content().string(containsString("メジャー銘柄の選定基準と出典")))
+                .andExpect(content().string(containsString("href=\"/gacha\"")))
+                .andExpect(content().string(containsString("href=\"" + path + "?draw=")));
+        verify(discovery).discover();
+        verify(discovery).majorReferences();
+    }
+
+    @Test void dedicatedPageHasItsOwnHeadingNavigationAndNoHomeTopics() throws Exception {
+        mvc.perform(get("/gacha")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("<h1 id=\"discovery-title\">お酒ガチャ</h1>")))
+                .andExpect(content().string(not(containsString("<h2 id=\"discovery-title\""))))
+                .andExpect(content().string(containsString("class=\"nav-gacha\" href=\"/gacha\" aria-current=\"page\"")))
+                .andExpect(content().string(containsString("href=\"/gacha\" aria-current=\"page\"><span>お酒ガチャ")))
+                .andExpect(content().string(containsString("class=\"back\" href=\"/\">← ホームへ")))
+                .andExpect(content().string(not(containsString("id=\"topics-title\""))))
+                .andExpect(content().string(not(containsString("/js/home.js"))));
+        mvc.perform(get("/")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"nav-home\" href=\"/\" aria-current=\"page\"")))
+                .andExpect(content().string(containsString("href=\"/gacha\">お酒ガチャ専用ページへ")))
+                .andExpect(content().string(containsString("id=\"topics-title\"")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/gacha"})
+    void missingComparisonAndEmptyCatalogKeepTheirExistingGuidance(String path) throws Exception {
+        when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(sake(30, "一本だけ"), null)));
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("似ているメジャー銘柄は準備中です")))
+                .andExpect(content().string(containsString("href=\"/search\">ほかの日本酒をさがす")));
+
+        when(discovery.discover()).thenReturn(Optional.empty());
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("日本酒の登録を準備しています")))
+                .andExpect(content().string(not(containsString("class=\"sake-card\""))))
+                .andExpect(content().string(not(containsString("もう一度ガチャを引く"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/gacha"})
+    void redrawRunsTheExistingServiceAgainAndStaysOnTheSamePage(String path) throws Exception {
+        when(discovery.discover()).thenReturn(
+                Optional.of(new SakeDiscoveryService.Discovery(sake(30, "最初の一本"), null))).thenReturn(
+                Optional.of(new SakeDiscoveryService.Discovery(sake(31, "次の一本"), null)));
+        var first = mvc.perform(get(path)).andExpect(status().isOk()).andReturn();
+        String draw = (String) first.getModelAndView().getModel().get("nextDraw");
+        var next = mvc.perform(get(URI.create(path + "?draw=" + draw + "#discovery")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("次の一本")))
+                .andExpect(content().string(containsString("href=\"" + path + "?draw=")))
+                .andReturn();
+        assertThat(next.getModelAndView().getModel().get("nextDraw")).isNotEqualTo(draw);
+        verify(discovery, times(2)).discover();
+    }
+
+    private static Sake sake(long id, String name) {
+        return new Sake(id, name, "", "", "純米", "", 15, 0, "", "", Map.of("甘口", 3), null, 0);
+    }
+}

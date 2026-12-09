@@ -33,7 +33,7 @@ public class PageViewAnalyticsConfig implements WebMvcConfigurer {
     public static final class PageViewInterceptor implements HandlerInterceptor {
         private static final Logger log = LoggerFactory.getLogger(PageViewInterceptor.class);
         private static final String PAGE_ATTRIBUTE = PageViewInterceptor.class.getName() + ".page";
-        private static final Set<String> PAGES = Set.of("/", "/guide", "/search", "/brewery-map",
+        private static final Set<String> PAGES = Set.of("/", "/gacha", "/guide", "/search", "/brewery-map",
                 "/categories", "/tags", "/about", "/privacy", "/external-transmission", "/contact",
                 "/diagnosis", "/diagnosis/result", "/ranking", "/pairings", "/goods", "/posts",
                 "/mypage", "/mypage/account", "/mypage/diagnosis-history");

@@ -20,7 +20,7 @@ class PageViewAnalyticsTests {
     private final HandlerMethod handler = mock(HandlerMethod.class);
 
     @ParameterizedTest
-    @ValueSource(strings = {"/search", "/sake/42", "/mypage", "/diagnosis/result"})
+    @ValueSource(strings = {"/gacha", "/search", "/sake/42", "/mypage", "/diagnosis/result"})
     void countsSuccessfulHtmlViewsAndRemovesContextPath(String path) {
         var request = new MockHttpServletRequest("GET", "/app" + path);
         request.setContextPath("/app");

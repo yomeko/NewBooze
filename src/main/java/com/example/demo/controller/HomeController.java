@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.util.Map;
 
 /**
- * ホーム、初心者ガイド、運営案内を担当する。
+ * ホーム、お酒ガチャ、初心者ガイド、運営案内を担当する。
  * ModelはHTMLへ渡すデータの入れ物。discoveryに抽選銘柄と比較銘柄を入れると、
  * home.htmlの${discovery}からその情報を使える。
  */
@@ -34,10 +34,21 @@ public class HomeController {
      */
     @GetMapping("/")
     public String home(Model model) {
+        addDiscovery(model);
+        return "home"; // templates/home.html を返す
+    }
+
+    /** ホームと同じ抽選・比較・出典を専用ページへ渡す。 */
+    @GetMapping("/gacha")
+    public String gacha(Model model) {
+        addDiscovery(model);
+        return "gacha";
+    }
+
+    private void addDiscovery(Model model) {
         model.addAttribute("discovery", discoveryService.discover().orElse(null));
         model.addAttribute("majorReferences", discoveryService.majorReferences());
         model.addAttribute("nextDraw", java.util.UUID.randomUUID().toString());
-        return "home"; // templates/home.html を返す
     }
 
     @GetMapping("/guide")
