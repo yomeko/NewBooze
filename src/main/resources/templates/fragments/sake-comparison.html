@@ -6,7 +6,7 @@
 <html lang="ja" xmlns:th="http://www.thymeleaf.org">
 <body>
 <div th:fragment="comparison(sake)" class="sake-comparison">
-  <!-- imageUrlは公開利用を確認した写真のみ。未登録・未確認・読み込み失敗時は案内を表示する。 -->
+  <!-- imageUrlは安全な形式の登録済み写真。未登録・不正URL・読み込み失敗時は案内を表示する。 -->
   <div class="sake-card-image">
     <img th:if="${!#strings.isEmpty(sake.imageUrl)}" th:src="${sake.imageUrl}" th:alt="|${sake.name}の瓶・ラベル|" loading="lazy" width="240" height="180" referrerpolicy="no-referrer">
     <span class="sake-image-fallback" th:hidden="${!#strings.isEmpty(sake.imageUrl)}"><span aria-hidden="true">◇</span>商品写真準備中</span>

@@ -29,7 +29,7 @@ class SakeCatalogServiceTests {
     private final SakeTagRepository tags = mock(SakeTagRepository.class);
     private final SakePageService pages = mock(SakePageService.class);
     private final SakeCatalogService service = new SakeCatalogService(repository, tags,
-            ProductImagePublicationService.denyAll(), pages);
+            ProductImagePublicationService.registeredUrls(), pages);
 
     // 銘柄が0件なら空の一覧を返し、不要な詳細取得をしないことを確認する。
     @Test

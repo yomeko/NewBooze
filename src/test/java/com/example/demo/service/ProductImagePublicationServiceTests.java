@@ -31,12 +31,23 @@ class ProductImagePublicationServiceTests {
 
     private ProductImagePublicationService load(List<?> entries) throws Exception {
         return new ProductImagePublicationService(mapper,
-                new ByteArrayResource(mapper.writeValueAsBytes(entries)));
+                new ByteArrayResource(mapper.writeValueAsBytes(entries)), true);
+    }
+
+    @Test void registeredUrlsAreDisplayedByDefaultButUnsafeUrlsAreRejected() throws Exception {
+        var service = new ProductImagePublicationService(mapper, new ClassPathResource("data/product-image-publication.json"));
+        assertThat(service.displayUrl(123, NAME, IMAGE)).isEqualTo(IMAGE);
+        assertThat(service.displayUrl(123, NAME, "https://example.com/日本酒.png")).isEqualTo("https://example.com/日本酒.png");
+        assertThat(service.displayUrl(123, NAME, "/images/sake/test.png")).isEqualTo("/images/sake/test.png");
+        for (String url : List.of("", "javascript:alert(1)", "http://example.com/image.png", "//example.com/image.png", "/images/sake/../test.png")) {
+            assertThat(service.displayUrl(123, NAME, url)).isNull();
+        }
+        assertThat(service.displayUrl(123, NAME, null)).isNull();
     }
 
     @Test void bundledCandidatesRemainUnapproved() throws Exception {
         var resource = new ClassPathResource("data/product-image-publication.json");
-        var service = new ProductImagePublicationService(mapper, resource);
+        var service = new ProductImagePublicationService(mapper, resource, true);
         ProductImagePublicationService.PhotoApproval[] entries;
         try (var input = resource.getInputStream()) {
             entries = mapper.readValue(input, ProductImagePublicationService.PhotoApproval[].class);

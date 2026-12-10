@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 
 /** ホーム・検索・診断・詳細の共通変換で、元データを保持したまま公開用URLを制御する。 */
 class ProductImageCatalogTests {
-    @Test void everyCatalogPathOmitsUnapprovedImageWithoutChangingStoredUrl() throws Exception {
+    @Test void everyCatalogPathDisplaysRegisteredImageWithoutChangingStoredUrl() throws Exception {
         String original = "https://dassai.com/files/dassai45.jpg";
         var entity = new Sake();
         entity.setId(1L);
@@ -37,11 +37,11 @@ class ProductImageCatalogTests {
         var service = new SakeCatalogService(repository, tags, new ProductImagePublicationService(
                 new ObjectMapper(), new ClassPathResource("data/product-image-publication.json")));
 
-        assertThat(service.findById(1).orElseThrow().imageUrl()).isNull();
+        assertThat(service.findById(1).orElseThrow().imageUrl()).isEqualTo(original);
         assertThat(service.search("", "", "", null, null, "", "recommended", 0)
-                .content().getFirst().imageUrl()).isNull();
-        assertThat(service.featured().getFirst().imageUrl()).isNull();
-        assertThat(service.all().getFirst().imageUrl()).isNull();
+                .content().getFirst().imageUrl()).isEqualTo(original);
+        assertThat(service.featured().getFirst().imageUrl()).isEqualTo(original);
+        assertThat(service.all().getFirst().imageUrl()).isEqualTo(original);
         assertThat(entity.getImageUrl()).isEqualTo(original);
         verify(repository, never()).save(any());
         verify(repository, never()).saveAll(any());

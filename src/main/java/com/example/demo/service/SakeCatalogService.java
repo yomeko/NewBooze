@@ -40,7 +40,7 @@ public class SakeCatalogService {
 
     public SakeCatalogService(SakeRepository sakeRepository,
                               SakeTagRepository sakeTagRepository) {
-        this(sakeRepository, sakeTagRepository, ProductImagePublicationService.denyAll());
+        this(sakeRepository, sakeTagRepository, ProductImagePublicationService.registeredUrls());
     }
 
     public SakeCatalogService(SakeRepository sakeRepository,

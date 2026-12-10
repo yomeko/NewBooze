@@ -33,7 +33,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 実テンプレートが未確認の商品写真URLをHTMLへ出さないことを、DBを使わず確認する。 */
+/** 実テンプレートが登録済みの商品写真URLをHTMLへ出すことを、DBを使わず確認する。 */
 class ProductImageRenderingTests {
     private static final String IMAGE = "https://dassai.com/files/dassai45.jpg";
     private static final String OFFICIAL_PAGE = "https://dassai.com/product/main/45.html";
@@ -80,12 +80,19 @@ class ProductImageRenderingTests {
                 .setViewResolvers(views).build();
     }
 
-    @Test void searchOmitsUnapprovedPhotoAndAnEmptyPlaceholder() throws Exception {
+    @Test void searchDisplaysRegisteredPhotoWithoutEmptyPlaceholder() throws Exception {
         String html = mvc.perform(get("/search")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("獺祭 純米大吟醸45", "href=\"/images/site-icon.png\"", "src=\"/images/icon2.png\"")
-                .doesNotContain(IMAGE, "商品写真準備中");
+                .contains("src=\"" + IMAGE + "\"").doesNotContain("商品写真準備中");
         assertThat(entity.getImageUrl()).isEqualTo(IMAGE);
+    }
+
+    @Test void searchOmitsImageContainerWhenNoUrlIsRegistered() throws Exception {
+        entity.setImageUrl(null);
+        String html = mvc.perform(get("/search")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).doesNotContain("class=\"sake-card-image\"", IMAGE);
     }
 
     @Test void searchHidesAllUnregisteredTasteIndicators() throws Exception {
@@ -105,11 +112,11 @@ class ProductImageRenderingTests {
                 .doesNotContain("<dt>香り</dt>", "<dt>飲み口</dt>", "<dd>未確認</dd>");
     }
 
-    @Test void detailKeepsOfficialPageLinkAndSiteIconWhileOmittingUnapprovedPhoto() throws Exception {
+    @Test void detailKeepsOfficialPageLinkAndSiteIconWhileDisplayingRegisteredPhoto() throws Exception {
         String html = mvc.perform(get("/sake/1")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("href=\"/sake/1/outbound/official\"", "href=\"/images/site-icon.png\"")
-                .doesNotContain(IMAGE, "class=\"sake-product-photo\"");
+                .contains(IMAGE, "class=\"sake-product-photo\"");
         assertThat(entity.getImageUrl()).isEqualTo(IMAGE);
     }
 
@@ -121,6 +128,6 @@ class ProductImageRenderingTests {
         String html = mvc.perform(get("/sake/1")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("src=\"/sake/reviewers/7/profile-image\"", "公開レビュー投稿者")
-                .doesNotContain(IMAGE);
+                .contains(IMAGE);
     }
 }

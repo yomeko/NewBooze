@@ -102,6 +102,10 @@
     <th:block th:each="sake, state : ${result.content}">
       <h2 class="price-unconfirmed-heading" th:if="${priceSorted and T(com.example.demo.model.SakePriceComparison).yen(cardPrices.get(sake.id)) == null and (state.first or T(com.example.demo.model.SakePriceComparison).yen(cardPrices.get(result.content[state.index - 1].id)) != null)}">価格比較の対象外（720mlの掲載価格が未確認）</h2>
       <article class="sake-card">
+        <div class="sake-card-image" th:if="${!#strings.isEmpty(sake.imageUrl)}">
+          <img th:src="${sake.imageUrl}" th:alt="|${sake.name}の瓶・ラベル|" loading="lazy" width="240" height="180" referrerpolicy="no-referrer">
+          <span class="sake-image-fallback" hidden>画像を読み込めませんでした</span>
+        </div>
         <p class="badge" th:text="${sake.type}"></p>
         <h2 th:text="${sake.name}"></h2>
         <div th:replace="~{fragments/sake-price :: price(sake=${sake}, prices=${cardPrices.get(sake.id)})}"></div>
@@ -112,7 +116,6 @@
         <a class="sake-card-detail-link" th:href="@{/sake/{id}(id=${sake.id})} + '?' + ${searchQuery}"
            th:attr="aria-label=|${sake.name}の詳細を見る|">詳しく見る →</a>
         <details class="search-card-details"><summary>紹介を見る</summary>
-          <img th:if="${!#strings.isEmpty(sake.imageUrl)}" th:src="${sake.imageUrl}" th:alt="|${sake.name}の瓶・ラベル|" loading="lazy" width="240" height="180" referrerpolicy="no-referrer">
           <p th:if="${!#strings.isEmpty(sake.breweryName)}" th:text="|蔵元：${sake.breweryName}|"></p>
           <p th:text="${sake.description}"></p>
         </details>

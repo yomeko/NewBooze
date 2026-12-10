@@ -20,7 +20,7 @@
   <p class="sake-message sake-error" role="alert" th:if="${error}" th:text="${error}"></p>
   <div class="sake-product-layout">
   <div class="sake-product-sidebar" th:if="${!#strings.isEmpty(sake.imageUrl)}">
-  <!-- imageUrlは公開利用を確認した写真のみ。未登録・未確認なら写真欄を省略する。 -->
+  <!-- imageUrlは安全な形式の登録済み写真。未登録・不正URLなら写真欄を省略する。 -->
   <figure class="sake-product-photo" th:if="${!#strings.isEmpty(sake.imageUrl)}">
     <img th:src="${sake.imageUrl}" th:alt="|${sake.name}の商品写真|" width="480" height="480" decoding="async" referrerpolicy="no-referrer">
   </figure>
