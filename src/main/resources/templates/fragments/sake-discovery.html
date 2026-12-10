@@ -13,8 +13,11 @@
     </div>
     <p th:if="${discovery == null}" class="muted">日本酒の登録を準備しています。登録後に一本をご紹介します。</p>
     <th:block th:if="${discovery != null}">
+    <dialog id="gacha-animation" aria-label="鏡開き演出">
+      <img th:attr="data-src=@{/images/kagami-gacha.gif}" alt="木槌で酒樽のふたを開く演出" style="display:block;max-width:min(80vw,600px);max-height:75vh">
+    </dialog>
     <div class="gacha-draw-controls" th:if="${standalone}">
-      <a class="button primary" th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
+      <a class="button primary" data-gacha-draw th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
       <p class="gacha-note">同じ銘柄が出る場合もあります。直近10回の結果は一時的に保持します。</p>
     </div>
     <div class="card-grid discovery-grid">
@@ -65,7 +68,7 @@
       </div>
     </div>
     <p class="muted">登録された味わいタグの近さから選んでいます。実際の味の感じ方には個人差があります。</p>
-    <a class="button" th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
+    <a class="button" data-gacha-draw th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
     </th:block>
     <details class="discovery-criteria">
       <summary>メジャー銘柄の選定基準と出典</summary>

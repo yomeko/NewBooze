@@ -436,3 +436,24 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('pageshow', () => { submitted = false; leaving = false; render(); });
   render();
 });
+
+document.addEventListener('click', event => {
+  const draw = event.target.closest('a[data-gacha-draw]');
+  if (!draw || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const dialog = document.getElementById('gacha-animation');
+  if (!dialog || !dialog.showModal) return;
+  event.preventDefault();
+  if (dialog.open) return;
+  const image = dialog.querySelector('img');
+  const reveal = () => location.assign(draw.href);
+  dialog.oncancel = cancel => cancel.preventDefault();
+  dialog.showModal();
+  // The supplied GIF's frame delays total 3600 ms.
+  image.onload = () => window.setTimeout(reveal, 3600);
+  image.onerror = reveal;
+  image.src = image.dataset.src + '?draw=' + Date.now();
+});
+
+window.addEventListener('pageshow', () => {
+  document.querySelector('#gacha-animation[open]')?.close();
+});
