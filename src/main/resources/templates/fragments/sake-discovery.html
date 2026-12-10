@@ -81,8 +81,17 @@
       </ul>
     </details>
   </section>
-    <dialog th:fragment="animation" id="gacha-animation" aria-label="鏡開き演出">
+    <th:block th:fragment="animation">
+    <details class="gacha-options">
+      <summary>演出設定</summary>
+      <label><input type="checkbox" data-option="animation" checked> 演出あり</label>
+      <label><input type="checkbox" data-option="skip" checked> スキップ可能</label>
+    </details>
+    <dialog id="gacha-animation" aria-label="鏡開き演出">
       <img th:attr="data-src=@{/images/kagami-gacha.gif}" alt="木槌で酒樽のふたを開く演出" style="display:block;max-width:min(80vw,600px);max-height:75vh">
+      <button type="button" class="button" data-gacha-skip>スキップ</button>
     </dialog>
+    <script defer th:src="@{/js/gacha-animation.js}"></script>
+    </th:block>
 </body>
 </html>

@@ -14,3 +14,6 @@
 .gacha-page main { flex: 1; display: grid; }
 .gacha-start { display: grid; place-items: center; }
 .gacha-page .gacha-draw-controls { text-align: left; }
+
+.gacha-start { position: relative; }
+.gacha-start > .gacha-options { position: absolute; top: 1rem; right: 1rem; }

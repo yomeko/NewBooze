@@ -1497,3 +1497,9 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 #gacha-animation::backdrop {
   background: var(--paper, #f5f0e6);
 }
+
+.gacha-options { width: fit-content; margin-block: .5rem; }
+.gacha-options summary { cursor: pointer; }
+.gacha-options label { display: block; padding: .25rem .5rem; }
+#gacha-animation [data-gacha-skip] { margin: .5rem; }
+#gacha-animation [hidden] { display: none; }
