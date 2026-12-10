@@ -25,5 +25,13 @@
     <dt th:text="${indicator.label}"></dt><dd th:text="${indicator.level == null ? '未確認' : indicator.description}"></dd>
   </div>
 </dl>
+<!-- 検索結果では登録済みの特徴だけ表示し、全項目が未登録なら欄ごと省略する。 -->
+<th:block th:fragment="confirmedSummary(sake)" th:with="confirmed=${sake.tasteIndicators().?[level != null]}">
+  <dl class="taste-summary" th:unless="${#lists.isEmpty(confirmed)}">
+    <div th:each="indicator : ${confirmed}">
+      <dt th:text="${indicator.label}"></dt><dd th:text="${indicator.description}"></dd>
+    </div>
+  </dl>
+</th:block>
 </body>
 </html>

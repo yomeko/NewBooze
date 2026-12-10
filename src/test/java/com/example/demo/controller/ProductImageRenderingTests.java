@@ -39,6 +39,7 @@ class ProductImageRenderingTests {
     private static final String OFFICIAL_PAGE = "https://dassai.com/product/main/45.html";
     private MockMvc mvc;
     private Sake entity;
+    private SakeTagRepository tags;
     private SakeInteractionService interactions;
 
     @BeforeEach void setup() throws Exception {
@@ -48,7 +49,7 @@ class ProductImageRenderingTests {
         entity.setSakeType(new SakeType(1L, "純米大吟醸"));
         entity.setImageUrl(IMAGE);
         var repository = mock(SakeRepository.class);
-        var tags = mock(SakeTagRepository.class);
+        tags = mock(SakeTagRepository.class);
         when(tags.findByIdSakeIdIn(any())).thenReturn(List.of());
         when(repository.findById(1L)).thenReturn(Optional.of(entity));
         when(repository.search(isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
@@ -85,6 +86,23 @@ class ProductImageRenderingTests {
         assertThat(html).contains("獺祭 純米大吟醸45", "href=\"/images/site-icon.png\"", "src=\"/images/icon2.png\"")
                 .doesNotContain(IMAGE, "商品写真準備中");
         assertThat(entity.getImageUrl()).isEqualTo(IMAGE);
+    }
+
+    @Test void searchHidesAllUnregisteredTasteIndicators() throws Exception {
+        String html = mvc.perform(get("/search")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).doesNotContain("class=\"taste-summary\"");
+    }
+
+    @Test void searchDisplaysOnlyRegisteredTasteIndicators() throws Exception {
+        var tag = new com.example.demo.entity.Tag(1L, "甘口", "味わい");
+        var score = new com.example.demo.entity.SakeTag(
+                new com.example.demo.entity.SakeTagId(1L, 1L), entity, tag, (byte) 3);
+        when(tags.findByIdSakeIdIn(any())).thenReturn(List.of(score));
+        String html = mvc.perform(get("/search")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("class=\"taste-summary\"", "<dt>甘さ</dt>", "<dd>甘口</dd>")
+                .doesNotContain("<dt>香り</dt>", "<dt>飲み口</dt>", "<dd>未確認</dd>");
     }
 
     @Test void detailKeepsOfficialPageLinkAndSiteIconWhileOmittingUnapprovedPhoto() throws Exception {

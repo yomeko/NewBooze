@@ -105,7 +105,7 @@
         <p class="badge" th:text="${sake.type}"></p>
         <h2 th:text="${sake.name}"></h2>
         <div th:replace="~{fragments/sake-price :: price(sake=${sake}, prices=${cardPrices.get(sake.id)})}"></div>
-        <dl th:replace="~{fragments/sake-comparison :: summary(sake=${sake})}"></dl>
+        <dl th:replace="~{fragments/sake-comparison :: confirmedSummary(sake=${sake})}"></dl>
         <p class="card-meta"><span th:text="${sake.region}"></span><span th:if="${sake.abv > 0}" th:text="| ・ ${sake.abv}%|"></span>
           <span th:if="${sake.reviewCount > 0}" th:text="| ／ ★ ${#numbers.formatDecimal(sake.averageRating, 1, 1)} / 5（${sake.reviewCount}件）|"></span><span th:unless="${sake.reviewCount > 0}"> ／ 評価なし</span></p>
         <p class="recommendation-reason" th:if="${result.recommendationReasons.containsKey(sake.id)}" th:text="${result.recommendationReasons.get(sake.id)}"></p>
