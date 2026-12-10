@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Controller;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.example.demo.security.CustomUserDetails;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -22,13 +24,15 @@ public class GachaController {
     }
 
     @GetMapping("/gacha")
-    public String gacha(@RequestParam(defaultValue = "") String draw, HttpSession session, Model model) {
+    public String gacha(@RequestParam(defaultValue = "") String draw, HttpSession session,
+                        @AuthenticationPrincipal CustomUserDetails principal, Model model) {
         model.addAttribute("nextDraw", UUID.randomUUID().toString());
         if (!draw.matches("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
             model.addAttribute("awaitingDraw", true);
             return "gacha";
         }
-        String key = draw.toLowerCase(Locale.ROOT);
+        String owner = principal == null ? "guest" : "member:" + principal.getUserId();
+        String key = owner + ":" + draw.toLowerCase(Locale.ROOT);
         SakeDiscoveryService.Discovery result;
         // 同一セッションで同じ抽選が重なっても、結果を上書きしない。
         synchronized (session) {
@@ -41,7 +45,7 @@ public class GachaController {
             }
             result = draws.results.get(key);
             if (result == null) {
-                result = discovery.discover().orElse(null);
+                result = (principal == null ? discovery.discover() : discovery.discoverForMember(principal.getUserId())).orElse(null);
                 // 空結果は保持せず、登録後の再表示で銘柄を取得できるようにする。
                 if (result != null) {
                     draws.results.put(key, result);

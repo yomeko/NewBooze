@@ -2,6 +2,7 @@ package com.example.demo.service;
 
 import com.example.demo.dto.TastePresentation;
 import com.example.demo.model.Sake;
+import com.example.demo.repository.UserPreferenceRepository;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Comparator;
@@ -18,11 +19,13 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class SakeDiscoveryService {
     private final SakeCatalogService catalog;
+    private final UserPreferenceRepository preferences;
     private final Map<String, MajorReference> references;
 
-    public SakeDiscoveryService(SakeCatalogService catalog, ObjectMapper mapper,
+    public SakeDiscoveryService(SakeCatalogService catalog, UserPreferenceRepository preferences, ObjectMapper mapper,
             @Value("${app.major-sake:classpath:data/major-sake.json}") Resource source) throws IOException {
         this.catalog = catalog;
+        this.preferences = preferences;
         try (var input = source.getInputStream()) {
             references = java.util.Arrays.stream(mapper.readValue(input, MajorReference[].class))
                     .collect(java.util.stream.Collectors.toUnmodifiableMap(MajorReference::name, ref -> ref));
@@ -30,10 +33,40 @@ public class SakeDiscoveryService {
     }
 
     public Optional<Discovery> discover() {
+        return draw(Map.of());
+    }
+
+    public Optional<Discovery> discoverForMember(long userId) {
+        Map<String, Integer> scores = new java.util.HashMap<>();
+        for (var preference : preferences.findByIdUserIdOrderByScoreDesc(userId)) {
+            if (preference.getScore() > 0) scores.put(preference.getTag().getName(), preference.getScore());
+        }
+        return draw(scores);
+    }
+
+    private Optional<Discovery> draw(Map<String, Integer> scores) {
         List<Sake> all = catalog.all();
         if (all.isEmpty()) return Optional.empty();
-        Sake selected = all.get(ThreadLocalRandom.current().nextInt(all.size()));
+        Sake selected;
+        if (scores.isEmpty()) {
+            selected = all.get(ThreadLocalRandom.current().nextInt(all.size()));
+        } else {
+            double[] weights = new double[all.size()];
+            double total = 0;
+            for (int i = 0; i < all.size(); i++) {
+                weights[i] = drawWeight(scores, all.get(i));
+                total += weights[i];
+            }
+            double ticket = ThreadLocalRandom.current().nextDouble(total);
+            int i = 0;
+            while (i < weights.length - 1 && ticket >= weights[i]) ticket -= weights[i++];
+            selected = all.get(i);
+        }
         return Optional.of(new Discovery(selected, similarMajor(selected, all).orElse(null)));
+    }
+
+    static double drawWeight(Map<String, Integer> scores, Sake sake) {
+        return 1 + similarity(scores, sake.tagScores());
     }
 
     /** 同一銘柄を除外し、正の共通タグがある候補のコサイン類似度を比較。同点はID順。 */

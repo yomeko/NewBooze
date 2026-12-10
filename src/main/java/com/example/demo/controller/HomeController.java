@@ -4,6 +4,8 @@ import com.example.demo.service.SakeDiscoveryService;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.config.PublicationInformation;
 import org.springframework.stereotype.Controller;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.example.demo.security.CustomUserDetails;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,13 +35,13 @@ public class HomeController {
      * ランダムな1銘柄と、それに似たメジャー銘柄をhome.htmlへ渡す。
      */
     @GetMapping("/")
-    public String home(Model model) {
-        addDiscovery(model);
+    public String home(@AuthenticationPrincipal CustomUserDetails principal, Model model) {
+        addDiscovery(model, principal);
         return "home"; // templates/home.html を返す
     }
 
-    private void addDiscovery(Model model) {
-        model.addAttribute("discovery", discoveryService.discover().orElse(null));
+    private void addDiscovery(Model model, CustomUserDetails principal) {
+        model.addAttribute("discovery", (principal == null ? discoveryService.discover() : discoveryService.discoverForMember(principal.getUserId())).orElse(null));
         model.addAttribute("majorReferences", discoveryService.majorReferences());
         model.addAttribute("nextDraw", java.util.UUID.randomUUID().toString());
     }

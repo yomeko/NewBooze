@@ -11,10 +11,11 @@ import static org.mockito.Mockito.*;
 
 class SakeDiscoveryServiceTests {
     private final SakeCatalogService catalog = mock(SakeCatalogService.class);
+    private final com.example.demo.repository.UserPreferenceRepository preferences = mock();
     private final SakeDiscoveryService service;
 
     SakeDiscoveryServiceTests() throws Exception {
-        service = new SakeDiscoveryService(catalog, new ObjectMapper(), new ClassPathResource("data/major-sake.json"));
+        service = new SakeDiscoveryService(catalog, preferences, new ObjectMapper(), new ClassPathResource("data/major-sake.json"));
     }
 
     @Test void selectsNearestMajorByTagRatiosAndExcludesSelfAndNonMajor() {
@@ -62,6 +63,18 @@ class SakeDiscoveryServiceTests {
         when(catalog.all()).thenReturn(all);
         assertThat(service.discover().orElseThrow().sake()).isIn(all);
         verify(catalog).all();
+    }
+
+    @Test void tasteBiasKeepsEverySakeEligible() {
+        var sake = sake(1, "一本", Map.of("甘口", 4));
+        assertThat(SakeDiscoveryService.drawWeight(Map.of("甘口", 5), sake)).isEqualTo(2);
+        assertThat(SakeDiscoveryService.drawWeight(Map.of("辛口", 5), sake)).isEqualTo(1);
+        assertThat(SakeDiscoveryService.drawWeight(Map.of(), sake)).isEqualTo(1);
+        when(catalog.all()).thenReturn(List.of(sake));
+        service.discover();
+        verifyNoInteractions(preferences);
+        assertThat(service.discoverForMember(7).orElseThrow().sake()).isEqualTo(sake);
+        verify(preferences).findByIdUserIdOrderByScoreDesc(7L);
     }
 
     private static Sake sake(long id, String name, Map<String, Integer> tags) {
