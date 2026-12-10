@@ -1489,11 +1489,11 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .discovery-description a { position: relative; z-index: 2; text-decoration: underline; }
 
 #gacha-animation {
-  background: #000;
+  background: var(--paper, #f5f0e6);
   border: 0;
   padding: 0;
 }
 
 #gacha-animation::backdrop {
-  background: #000;
+  background: var(--paper, #f5f0e6);
 }
