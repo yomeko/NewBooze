@@ -3,6 +3,10 @@
 <html lang="ja" xmlns:th="http://www.thymeleaf.org">
 <body>
   <section class="section" id="discovery" aria-labelledby="discovery-title" th:fragment="discovery(drawPath, standalone)">
+    <div th:if="${standalone}" class="gacha-draw-controls">
+      <a class="button primary" data-gacha-draw th:href="@{/gacha(draw=${nextDraw})} + '#discovery'">もう一度引く</a>
+      <p class="gacha-note">同じ銘柄が出る場合もあります。直近10回の結果は一時的に保持します。</p>
+    </div>
     <a class="back" th:if="${standalone}" th:href="@{/}">← ホームへ</a>
     <div class="section-heading">
       <p class="eyebrow">SAKE GACHA</p>
@@ -11,15 +15,9 @@
       <p class="lead">今日出会う一本を引いて、似ている定番と見比べてみましょう。</p>
       <a class="button" th:unless="${standalone}" th:href="@{/gacha}">お酒ガチャ専用ページへ →</a>
     </div>
+    <dialog th:replace="~{fragments/sake-discovery :: animation}"></dialog>
     <p th:if="${discovery == null}" class="muted">日本酒の登録を準備しています。登録後に一本をご紹介します。</p>
     <th:block th:if="${discovery != null}">
-    <dialog id="gacha-animation" aria-label="鏡開き演出">
-      <img th:attr="data-src=@{/images/kagami-gacha.gif}" alt="木槌で酒樽のふたを開く演出" style="display:block;max-width:min(80vw,600px);max-height:75vh">
-    </dialog>
-    <div class="gacha-draw-controls" th:if="${standalone}">
-      <a class="button primary" data-gacha-draw th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
-      <p class="gacha-note">同じ銘柄が出る場合もあります。直近10回の結果は一時的に保持します。</p>
-    </div>
     <div class="card-grid discovery-grid">
       <article class="sake-card" th:with="sake=${discovery.sake}">
         <p class="eyebrow">ランダムに選んだ一本</p>
@@ -68,7 +66,7 @@
       </div>
     </div>
     <p class="muted">登録された味わいタグの近さから選んでいます。実際の味の感じ方には個人差があります。</p>
-    <a class="button" data-gacha-draw th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
+    <a th:unless="${standalone}" class="button" data-gacha-draw th:href="@{${drawPath}(draw=${nextDraw})} + '#discovery'">もう一度ガチャを引く ↻</a>
     </th:block>
     <details class="discovery-criteria">
       <summary>メジャー銘柄の選定基準と出典</summary>
@@ -83,5 +81,8 @@
       </ul>
     </details>
   </section>
+    <dialog th:fragment="animation" id="gacha-animation" aria-label="鏡開き演出">
+      <img th:attr="data-src=@{/images/kagami-gacha.gif}" alt="木槌で酒樽のふたを開く演出" style="display:block;max-width:min(80vw,600px);max-height:75vh">
+    </dialog>
 </body>
 </html>

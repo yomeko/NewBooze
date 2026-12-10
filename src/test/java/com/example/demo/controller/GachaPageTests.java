@@ -50,7 +50,7 @@ class GachaPageTests {
         when(discovery.discover()).thenReturn(Optional.of(pair));
         when(discovery.majorReferences()).thenReturn(List.of(reference));
 
-        var rendered = mvc.perform(get(path)).andExpect(status().isOk())
+        var rendered = mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk())
                 .andExpect(view().name(path.equals("/") ? "home" : "gacha"))
                 .andExpect(model().attribute("discovery", pair))
                 .andExpect(content().string(containsString("発見した一本")))
@@ -85,7 +85,7 @@ class GachaPageTests {
         when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected,
                 new SakeDiscoveryService.MajorMatch(comparison, 1, List.of("甘口"), ref))));
         when(discovery.majorReferences()).thenReturn(List.of());
-        mvc.perform(get(path)).andExpect(status().isOk())
+        mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("href=\"https://example.com/buy?a=1&amp;b=2\"")))
                 .andExpect(content().string(containsString("href=\"https://example.com/detail\"")))
                 .andExpect(content().string(containsString(">詳細</a>")))
@@ -96,11 +96,11 @@ class GachaPageTests {
 
     @Test void dedicatedPageHasItsOwnHeadingNavigationAndNoHomeTopics() throws Exception {
         mvc.perform(get("/gacha")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("<h1 id=\"discovery-title\">お酒ガチャ</h1>")))
+                .andExpect(content().string(containsString(">ガチャを引く</a>")))
                 .andExpect(content().string(not(containsString("<h2 id=\"discovery-title\""))))
                 .andExpect(content().string(containsString("class=\"nav-gacha\" href=\"/gacha\" aria-current=\"page\"")))
                 .andExpect(content().string(containsString("href=\"/gacha\" aria-current=\"page\"><span>お酒ガチャ")))
-                .andExpect(content().string(containsString("class=\"back\" href=\"/\">← ホームへ")))
+                .andExpect(content().string(not(containsString("class=\"sake-card\""))))
                 .andExpect(content().string(not(containsString("id=\"topics-title\""))))
                 .andExpect(content().string(not(containsString("/js/home.js"))));
         mvc.perform(get("/")).andExpect(status().isOk())
@@ -113,12 +113,12 @@ class GachaPageTests {
     @ValueSource(strings = {"/", "/gacha"})
     void missingComparisonAndEmptyCatalogKeepTheirExistingGuidance(String path) throws Exception {
         when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(sake(30, "一本だけ"), null)));
-        mvc.perform(get(path)).andExpect(status().isOk())
+        mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("似ているメジャー銘柄は準備中です")))
                 .andExpect(content().string(containsString("href=\"/search\">ほかの日本酒をさがす")));
 
         when(discovery.discover()).thenReturn(Optional.empty());
-        mvc.perform(get(path)).andExpect(status().isOk())
+        mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("日本酒の登録を準備しています")))
                 .andExpect(content().string(not(containsString("class=\"sake-card\""))))
                 .andExpect(content().string(not(containsString("もう一度ガチャを引く"))));
@@ -130,7 +130,7 @@ class GachaPageTests {
         when(discovery.discover()).thenReturn(
                 Optional.of(new SakeDiscoveryService.Discovery(sake(30, "最初の一本"), null))).thenReturn(
                 Optional.of(new SakeDiscoveryService.Discovery(sake(31, "次の一本"), null)));
-        var first = mvc.perform(get(path)).andExpect(status().isOk()).andReturn();
+        var first = mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk()).andReturn();
         String draw = (String) first.getModelAndView().getModel().get("nextDraw");
         var next = mvc.perform(get(URI.create(path + "?draw=" + draw + "#discovery")))
                 .andExpect(status().isOk())
@@ -154,15 +154,16 @@ class GachaPageTests {
         var second = new SakeDiscoveryService.Discovery(sake(31, "次の一本"),
                 new SakeDiscoveryService.MajorMatch(sake(2, "次の比較"), 1, List.of("甘口"), reference));
         when(discovery.discover()).thenReturn(Optional.of(first), Optional.of(second));
-        var initial = mvc.perform(get("/gacha").session(session)).andExpect(status().isOk()).andReturn();
+        String firstDraw = java.util.UUID.randomUUID().toString();
+        var initial = mvc.perform(get("/gacha").param("draw", firstDraw).session(session)).andExpect(status().isOk()).andReturn();
         String draw = initial.getModelAndView().getModel().get("nextDraw").toString();
         mvc.perform(get("/gacha").session(session).param("draw", draw))
                 .andExpect(model().attribute("discovery", second));
-        mvc.perform(get("/gacha").session(session)).andExpect(model().attribute("discovery", first));
+        mvc.perform(get("/gacha").param("draw", firstDraw).session(session)).andExpect(model().attribute("discovery", first));
         mvc.perform(get("/gacha").session(session).param("draw", draw.toUpperCase(java.util.Locale.ROOT)))
                 .andExpect(model().attribute("discovery", second));
         mvc.perform(get("/gacha").session(session).param("draw", "not-a-draw"))
-                .andExpect(model().attribute("discovery", first));
+                .andExpect(model().attribute("awaitingDraw", true));
         verify(discovery, times(2)).discover();
     }
 
@@ -170,8 +171,8 @@ class GachaPageTests {
         var first = new SakeDiscoveryService.Discovery(sake(30, "一本目"), null);
         var second = new SakeDiscoveryService.Discovery(sake(31, "二本目"), null);
         when(discovery.discover()).thenReturn(Optional.of(first), Optional.of(second));
-        mvc.perform(get("/gacha").session(new MockHttpSession())).andExpect(model().attribute("discovery", first));
-        mvc.perform(get("/gacha").session(new MockHttpSession())).andExpect(model().attribute("discovery", second));
+        mvc.perform(get("/gacha").param("draw", "11111111-1111-1111-1111-111111111111").session(new MockHttpSession())).andExpect(model().attribute("discovery", first));
+        mvc.perform(get("/gacha").param("draw", "11111111-1111-1111-1111-111111111111").session(new MockHttpSession())).andExpect(model().attribute("discovery", second));
         var home = new MockHttpSession();
         mvc.perform(get("/").session(home));
         mvc.perform(get("/").session(home));
@@ -191,7 +192,7 @@ class GachaPageTests {
 
         when(discovery.discover()).thenReturn(Optional.empty(), Optional.of(result));
         var empty = new MockHttpSession();
-        mvc.perform(get("/gacha").session(empty)).andExpect(model().attribute("discovery", nullValue()));
-        mvc.perform(get("/gacha").session(empty)).andExpect(model().attribute("discovery", result));
+        mvc.perform(get("/gacha").param("draw", first).session(empty)).andExpect(model().attribute("discovery", nullValue()));
+        mvc.perform(get("/gacha").param("draw", first).session(empty)).andExpect(model().attribute("discovery", result));
     }
 }

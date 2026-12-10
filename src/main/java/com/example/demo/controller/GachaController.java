@@ -23,8 +23,12 @@ public class GachaController {
 
     @GetMapping("/gacha")
     public String gacha(@RequestParam(defaultValue = "") String draw, HttpSession session, Model model) {
-        String key = draw.matches("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
-                ? draw.toLowerCase(Locale.ROOT) : "initial";
+        model.addAttribute("nextDraw", UUID.randomUUID().toString());
+        if (!draw.matches("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
+            model.addAttribute("awaitingDraw", true);
+            return "gacha";
+        }
+        String key = draw.toLowerCase(Locale.ROOT);
         SakeDiscoveryService.Discovery result;
         // 同一セッションで同じ抽選が重なっても、結果を上書きしない。
         synchronized (session) {
@@ -49,7 +53,6 @@ public class GachaController {
         }
         model.addAttribute("discovery", result);
         model.addAttribute("majorReferences", discovery.majorReferences());
-        model.addAttribute("nextDraw", UUID.randomUUID().toString());
         return "gacha";
     }
 

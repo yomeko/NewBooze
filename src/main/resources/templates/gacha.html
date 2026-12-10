@@ -11,7 +11,13 @@
 <body class="gacha-page">
 <header th:replace="~{fragments/site-header :: siteHeader('gacha')}"></header>
 <main>
+  <section class="gacha-start" th:if="${awaitingDraw == true}">
+    <a class="button primary" data-gacha-draw th:href="@{/gacha(draw=${nextDraw})} + '#discovery'">ガチャを引く</a>
+    <dialog th:replace="~{fragments/sake-discovery :: animation}"></dialog>
+  </section>
+  <th:block th:unless="${awaitingDraw == true}">
   <section th:replace="~{fragments/sake-discovery :: discovery('/gacha', true)}"></section>
+  </th:block>
 </main>
 <footer><strong>20歳未満の飲酒は禁止されています。</strong><span>一升の出会い — 日本酒との新しい出会い</span></footer>
 <script th:src="@{/js/main.js}"></script>

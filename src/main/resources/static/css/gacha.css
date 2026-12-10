@@ -9,3 +9,8 @@
 /* 用語の開閉をカード全面リンクで覆わない。 */
 .gacha-page .sake-card-detail-link::after { content: none; }
 .gacha-page .sake-card-detail-link:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; }
+
+.gacha-page { min-height: 100svh; display: flex; flex-direction: column; }
+.gacha-page main { flex: 1; display: grid; }
+.gacha-start { display: grid; place-items: center; }
+.gacha-page .gacha-draw-controls { text-align: left; }
