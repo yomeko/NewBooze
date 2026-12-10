@@ -1487,3 +1487,13 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 /* Keep external description links above the home card's stretched link. */
 .discovery-description p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .discovery-description a { position: relative; z-index: 2; text-decoration: underline; }
+
+#gacha-animation {
+  background: #000;
+  border: 0;
+  padding: 0;
+}
+
+#gacha-animation::backdrop {
+  background: #000;
+}
