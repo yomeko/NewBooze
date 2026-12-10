@@ -24,7 +24,13 @@
         <h3 th:text="${sake.name}"></h3>
         <div th:replace="~{fragments/sake-comparison :: comparison(sake=${sake})}"></div>
         <p class="muted" th:text="${sake.region}"></p>
-        <p th:text="${sake.description}"></p>
+        <div class="discovery-description">
+          <p th:each="line : ${T(com.example.demo.dto.DiscoveryDescription).lines(sake.description)}">
+            <span th:text="${line.label}"></span>
+            <a th:if="${line.url != null}" th:href="${line.url}" target="_blank" rel="noopener noreferrer">詳細</a>
+            <span th:text="${line.text}"></span>
+          </p>
+        </div>
         <!-- th:href の (id=${sake.id}) 記法：URLの{id}プレースホルダーに値を埋め込む -->
         <a class="sake-card-detail-link" th:href="@{/sake/{id}(id=${sake.id})}"
            th:attr="aria-label=|${sake.name}の詳細を見る|">詳しく見る →</a>
@@ -35,7 +41,13 @@
         <h3 th:text="${sake.name}"></h3>
         <div th:replace="~{fragments/sake-comparison :: comparison(sake=${sake})}"></div>
         <p class="muted" th:text="${sake.region}"></p>
-        <p th:text="${sake.description}"></p>
+        <div class="discovery-description">
+          <p th:each="line : ${T(com.example.demo.dto.DiscoveryDescription).lines(sake.description)}">
+            <span th:text="${line.label}"></span>
+            <a th:if="${line.url != null}" th:href="${line.url}" target="_blank" rel="noopener noreferrer">詳細</a>
+            <span th:text="${line.text}"></span>
+          </p>
+        </div>
         <p class="discovery-reason" th:text="|似ている理由：${#strings.listJoin(discovery.similar.matchingTags, '・')}のタグが共通しています。|"></p>
         <details class="gacha-term-help" th:if="${standalone}">
           <summary>共通する味の言葉を確認</summary>

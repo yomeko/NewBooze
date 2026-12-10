@@ -72,6 +72,28 @@ class GachaPageTests {
         verify(discovery).majorReferences();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/gacha"})
+    void descriptionLinksAreClickableAndUnsafeMarkupIsEscaped(String path) throws Exception {
+        var selected = new Sake(30, "一本", "", "", "純米", "", 15, 0,
+                "説明<script>alert(1)</script> 【購入先：商品購入ページ】 https://example.com/buy?a=1&b=2 "
+                + "【商品詳細】 https://example.com/detail 【価格対象：300ml】 説明",
+                "", Map.of(), null, 0);
+        var comparison = new Sake(31, "比較", "", "", "純米", "", 15, 0,
+                "【商品詳細】 javascript:alert(1)", "", Map.of(), null, 0);
+        var ref = new SakeDiscoveryService.MajorReference("比較", "理由", "https://example.com", "https://example.com", "2026-12-10");
+        when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected,
+                new SakeDiscoveryService.MajorMatch(comparison, 1, List.of("甘口"), ref))));
+        when(discovery.majorReferences()).thenReturn(List.of());
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"https://example.com/buy?a=1&amp;b=2\"")))
+                .andExpect(content().string(containsString("href=\"https://example.com/detail\"")))
+                .andExpect(content().string(containsString(">詳細</a>")))
+                .andExpect(content().string(containsString("【価格対象：300ml】")))
+                .andExpect(content().string(containsString("&lt;script&gt;")))
+                .andExpect(content().string(not(containsString("href=\"javascript:alert(1)\""))));
+    }
+
     @Test void dedicatedPageHasItsOwnHeadingNavigationAndNoHomeTopics() throws Exception {
         mvc.perform(get("/gacha")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("<h1 id=\"discovery-title\">お酒ガチャ</h1>")))
