@@ -8,14 +8,17 @@
       <p class="gacha-note">同じ銘柄が出る場合もあります。直近10回の結果は一時的に保持します。</p>
     </div>
     <a class="back" th:if="${standalone}" th:href="@{/}">← ホームへ</a>
-    <div class="section-heading">
-      <p class="eyebrow">SAKE GACHA</p>
-      <h1 id="discovery-title" th:if="${standalone}">お酒ガチャ</h1>
-      <h2 id="discovery-title" th:unless="${standalone}">お酒ガチャ</h2>
-      <p class="lead">今日出会う一本を引いて、似ている定番と見比べてみましょう。</p>
-      <a class="button" th:unless="${standalone}" th:href="@{/gacha}">お酒ガチャ専用ページへ →</a>
+    <div class="section-heading" style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.75rem">
+      <div>
+        <p class="eyebrow">SAKE GACHA</p>
+        <h1 id="discovery-title" th:if="${standalone}">お酒ガチャ</h1>
+        <h2 id="discovery-title" th:unless="${standalone}">お酒ガチャ</h2>
+        <p class="lead">今日出会う一本を引いて、似ている定番と見比べてみましょう。</p>
+        <a class="button" th:unless="${standalone}" th:href="@{/gacha}">お酒ガチャ専用ページへ →</a>
+      </div>
+      <details th:replace="~{fragments/sake-discovery :: options}"></details>
     </div>
-    <dialog th:replace="~{fragments/sake-discovery :: animation}"></dialog>
+    <th:block th:replace="~{fragments/sake-discovery :: playback}"></th:block>
     <p th:if="${discovery == null}" class="muted">日本酒の登録を準備しています。登録後に一本をご紹介します。</p>
     <th:block th:if="${discovery != null}">
     <div class="card-grid discovery-grid">
@@ -82,11 +85,15 @@
     </details>
   </section>
     <th:block th:fragment="animation">
-    <details class="gacha-options">
+      <details th:replace="~{fragments/sake-discovery :: options}"></details>
+      <th:block th:replace="~{fragments/sake-discovery :: playback}"></th:block>
+    </th:block>
+    <details th:fragment="options" class="gacha-options" style="margin-block:0">
       <summary>演出設定</summary>
       <label><input type="checkbox" data-option="animation" checked> 演出あり</label>
       <label><input type="checkbox" data-option="skip" checked> スキップ可能</label>
     </details>
+    <th:block th:fragment="playback">
     <dialog id="gacha-animation" aria-label="鏡開き演出">
       <img th:attr="data-src=@{/images/kagami-gacha.gif}" alt="木槌で酒樽のふたを開く演出" style="display:block;max-width:min(80vw,600px);max-height:75vh">
       <button type="button" class="button" data-gacha-skip>スキップ</button>
