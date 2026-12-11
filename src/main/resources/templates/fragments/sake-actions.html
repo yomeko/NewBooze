@@ -14,10 +14,7 @@
           <button id="favorite" class="button sake-favorite" type="submit" th:attr="aria-pressed=${favorite},title=${favorite ? '気になる銘柄から外す' : '気になる銘柄に保存'}"><span aria-hidden="true" th:text="${favorite ? '♥' : '♡'}"></span><span th:text="${favorite ? '保存済み（解除）' : '保存する'}">保存する</span></button>
         </form>
         <a sec:authorize="isAnonymous()" th:unless="${guestActive}" id="favorite" class="button sake-favorite" th:href="@{/guest(next='sake',sakeId=${sake.id})} + ${searchExtra}" title="登録せず、この銘柄を保存する"><span aria-hidden="true">♡</span><span>登録せず保存</span></a>
-        <!-- 公式の購入リンクを優先し、なければ公式URLを使用する。URLがない場合は非表示。 -->
-        <th:block th:with="officialLinks=${page.purchaseLinks.?[official]}, purchaseUrl=${#lists.isEmpty(officialLinks) ? page.officialUrl : officialLinks[0].url}">
-          <a class="button primary" th:if="${!#strings.isEmpty(purchaseUrl)}" th:href="@{/sake/{id}/outbound/purchase(id=${sake.id})}" target="_blank" rel="noopener noreferrer nofollow">購入先を見る<span aria-hidden="true"> ↗</span><span class="visually-hidden">（公式サイトを新しいタブで開く）</span></a>
-        </th:block>
+        <a th:if="${purchaseLink != null}" class="button primary" th:href="@{/sake/{id}/outbound/purchase(id=${sake.id})}" target="_blank" rel="noopener noreferrer nofollow"><span th:text="${purchaseLink.label}">購入先を見る</span> ↗<span class="visually-hidden">（新しいタブで開く）</span></a>
       </div>
       <p class="sake-prepurchase">購入前に：<a href="#sake-specifications">容量・価格</a> ／ <a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#choose'">選び方</a> ／ <a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#store'">保存</a> ／ <a th:href="@{/guide(sakeId=${sake.id})} + ${searchExtra} + '#open'">開封</a>を確認</p>
       </div>

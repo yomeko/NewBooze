@@ -162,6 +162,8 @@ public class SakeSearchController {
                         .thenComparing(java.util.Map.Entry.comparingByKey()))
                 .map(java.util.Map.Entry::getKey).toList());
         model.addAttribute("page", page);
+        model.addAttribute("alternateImage", catalogService.alternateImage(sake));
+        model.addAttribute("purchaseLink", pages.purchaseLinkFor(sake, page));
         model.addAttribute("similar", page.similarIds().stream()
                 .map(catalogService::findById).flatMap(java.util.Optional::stream)
                 .map(pages::pageFor).toList());

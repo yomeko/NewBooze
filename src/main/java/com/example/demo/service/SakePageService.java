@@ -54,6 +54,41 @@ public class SakePageService {
         return fallbackPage(sake);
     }
 
+    /** 管理画面の公式リンク、インポート列、旧説明文、調査台帳の順で購入先を解決する。 */
+    public SakePage.PurchaseLink purchaseLinkFor(Sake sake, SakePage page) {
+        var official = page.purchaseLinks().stream().filter(SakePage.PurchaseLink::official).findFirst();
+        if (official.isPresent()) return official.get();
+
+        var media = CatalogMedia.find(sake.name(), sake.region(), sake.breweryName());
+        if (jdbc != null) {
+            // 旧スキーマにはpurchase_url列がない。返された列のマップから任意項目として読む。
+            var rows = jdbc.queryForList("SELECT * FROM sake WHERE id = ?", sake.id());
+            if (!rows.isEmpty() && rows.getFirst().get("purchase_url") instanceof String url) {
+                var link = purchaseLink(url, media);
+                if (link != null) return link;
+            }
+        }
+        for (var line : com.example.demo.dto.DiscoveryDescription.lines(sake.description())) {
+            if (line.label().equals("【購入先：商品購入ページ】") || line.label().equals("【購入先：通販・取扱店窓口】")) {
+                var link = purchaseLink(line.url(), media);
+                if (link != null) return link;
+            }
+        }
+        var researched = media == null ? null : purchaseLink(media.purchaseUrl(), media);
+        if (researched != null) return researched;
+        return page.officialUrl().isEmpty() ? null : new SakePage.PurchaseLink("蔵元の公式サイト", page.officialUrl(), true);
+    }
+
+    private static SakePage.PurchaseLink purchaseLink(String url, CatalogMedia.Entry media) {
+        if (url == null || url.isBlank()) return null;
+        String label = media != null && url.equals(media.purchaseUrl()) ? media.purchaseLabel() : "購入先を見る";
+        try {
+            return new SakePage.PurchaseLink(label, url, false);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
     /** 一覧の容量・掲載価格は、表示対象の紹介情報だけを一括取得して作る。 */
     public Map<Long, List<SakePage.Price>> cardPrices(List<Sake> catalog) {
         return pricesForIds(catalog.stream().map(Sake::id).toList());

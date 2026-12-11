@@ -38,10 +38,11 @@ public class SakeOutboundController {
         var sake = catalog.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         var page = pages.pageFor(sake);
-        String url = "purchase".equals(destination)
-                ? page.purchaseLinks().stream().filter(link -> link.official()).findFirst()
-                        .map(link -> link.url()).orElse(page.officialUrl())
-                : page.officialUrl();
+        String url = page.officialUrl();
+        if ("purchase".equals(destination)) {
+            var link = pages.purchaseLinkFor(sake, page);
+            url = link == null ? "" : link.url();
+        }
         if (url.isBlank()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         if (AnalyticsRequestPolicy.isHumanNavigation(request)) {
             try {
@@ -53,7 +54,7 @@ public class SakeOutboundController {
             }
         }
         // キャッシュされた302によって次のクリックがサーバーを通らなくなるのを防ぐ。
-        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(url))
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(URI.create(url).toASCIIString()))
                 .cacheControl(CacheControl.noStore()).build();
     }
 }

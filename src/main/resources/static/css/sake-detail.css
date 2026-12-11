@@ -92,30 +92,20 @@
   .sake-product-photo { padding: 16px; }
 }
 
-/* 写真と購入操作を左、商品説明を右に配置する。 */
-.sake-product-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 32px; align-items: start; margin-top: 24px; }
-/* 広い画面では写真と操作をスクロールに追従させる。下の600px以下の指定では通常の配置へ戻す。 */
-.sake-product-sidebar { position: sticky; top: var(--header-clearance); min-width: 0; }
-.sake-product-sidebar .sake-product-photo { margin: 0; }
-.sake-product-sidebar .sake-product-photo img { height: min(420px, max(120px, calc(100dvh - var(--header-clearance) - 80px))); }
-.sake-product-sidebar .sake-header-actions { justify-content: center; margin-top: 16px; }
-.sake-product-details { min-width: 0; }
-.sake-product-details:only-child { grid-column: 1 / -1; }
-.sake-product-details .sake-intro { margin-top: 0; }
+/* 説明と写真を同じ段に置き、タグから下は本文の幅いっぱいに表示する。 */
+.sake-product-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; margin-block: 24px; }
+.sake-product-layout .sake-intro, .sake-product-layout .sake-product-photo { margin: 0; }
+.sake-product-layout .sake-intro:only-child { grid-column: 1 / -1; }
+.sake-product-photo [hidden] { display: none; }
 @media (max-width: 600px) {
-  .sake-product-layout { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
-  .sake-product-sidebar { position: static; }
+  .sake-product-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .sake-product-photo img { height: 220px; }
 }
 
 .sake-food-panel { margin-top: 32px; border-top: 3px solid var(--gold); }
 .sake-food-panel .eyebrow { margin: 0 0 8px; color: var(--seiran); }
 .sake-food-link { display: inline-block; margin-top: 18px; }
 .sake-chips li { background: #e7eeeb; color: #344a43; }
-
-/* 商品写真がない場合は、空の写真列を残さず本文に幅を使う。 */
-.sake-product-layout:not(:has(.sake-product-photo)) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.sake-product-layout:not(:has(.sake-product-photo)) .sake-product-sidebar { position: static; }
-.sake-product-layout:not(:has(.sake-product-photo)) .sake-header-actions { justify-content: flex-start; margin-top: 20px; }
 
 .sake-action-group { margin-block: 16px; }
 .sake-prepurchase { margin: 12px 0 0; font-size: 13px; }

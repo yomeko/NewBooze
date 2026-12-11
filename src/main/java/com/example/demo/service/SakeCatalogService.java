@@ -304,12 +304,26 @@ public class SakeCatalogService {
         String breweryPrefecture = entity.getBrewery() == null
                 || entity.getBrewery().getPrefecture() == null
                 ? "" : entity.getBrewery().getPrefecture();
+        String imageUrl = productImages.displayUrl(entity.getId(), entity.getName(), entity.getImageUrl());
+        if (imageUrl == null) {
+            imageUrl = researchedImage(entity.getId(), entity.getName(), entity.getRegion(), breweryName);
+        }
         return new Sake(entity.getId(), entity.getName(), breweryName, breweryPrefecture,
                 entity.getSakeType().getName(),
                 entity.getRegion(), entity.getAbv() == null ? 0 : entity.getAbv().doubleValue(),
                 entity.getPrice() == null ? 0 : entity.getPrice(), entity.getDescription(),
-                productImages.displayUrl(entity.getId(), entity.getName(), entity.getImageUrl()),
+                imageUrl,
                 Map.copyOf(tags), entity.getAverageRating(), entity.getReviewCount() == null ? 0 : entity.getReviewCount());
+    }
+
+    public String alternateImage(Sake sake) {
+        String url = researchedImage(sake.id(), sake.name(), sake.region(), sake.breweryName());
+        return url != null && !url.equals(sake.imageUrl()) ? url : null;
+    }
+
+    private String researchedImage(long id, String name, String region, String brewery) {
+        var media = CatalogMedia.find(name, region, brewery);
+        return media == null ? null : productImages.displayUrl(id, name, media.imageUrl());
     }
 
     /**

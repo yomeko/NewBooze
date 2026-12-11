@@ -26,6 +26,7 @@ class SakeOutboundTests {
     private MockMvc mvc;
 
     @BeforeEach void setup() {
+        when(pages.purchaseLinkFor(any(), any())).thenCallRealMethod();
         mvc = MockMvcBuilders.standaloneSetup(new SakeOutboundController(catalog, pages, analytics)).build();
         when(catalog.findById(42)).thenReturn(Optional.of(sake));
     }

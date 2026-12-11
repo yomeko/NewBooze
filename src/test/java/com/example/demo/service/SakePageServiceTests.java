@@ -36,6 +36,21 @@ class SakePageServiceTests {
         assertThat(page.purchaseLinks().getFirst().official()).isTrue();
         assertThat(page.brewery()).isEmpty();
     }
+    @Test void importedPurchaseColumnWorksWithEmptyPageAndRejectsInvalidOrMissingUrls() throws Exception {
+        var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var service = new SakePageService(JsonMapper.builder().build(),
+                new ByteArrayResource("[]".getBytes(StandardCharsets.UTF_8)), jdbc);
+        var sake = sake(42);
+        var page = load("[]").pageFor(sake);
+        org.mockito.Mockito.when(jdbc.queryForList("SELECT * FROM sake WHERE id = ?", 42L))
+                .thenReturn(java.util.List.of(Map.of("purchase_url", "https://example.org/shop")),
+                        java.util.List.of(Map.of("purchase_url", "javascript:invalid")),
+                        java.util.List.of(Map.of("name", "旧スキーマ")));
+        assertThat(service.purchaseLinkFor(sake, page).url()).isEqualTo("https://example.org/shop");
+        assertThat(service.purchaseLinkFor(sake, page)).isNull();
+        assertThat(service.purchaseLinkFor(sake, page)).isNull();
+    }
+
     // HTTPS以外のリンクと、同じ銘柄IDが複数あるJSONを受け付けないことを確認する。
     @Test void rejectsUnsafeLinksAndDuplicateIds() {
         assertThatThrownBy(() -> load("[{\"id\":1,\"officialUrl\":\"javascript:alert(1)\"}]"))

@@ -19,26 +19,29 @@
   <p class="sake-message" role="status" th:if="${success}" th:text="${success}"></p>
   <p class="sake-message sake-error" role="alert" th:if="${error}" th:text="${error}"></p>
   <div class="sake-product-layout">
-  <div class="sake-product-sidebar" th:if="${!#strings.isEmpty(sake.imageUrl)}">
-  <!-- imageUrlは安全な形式の登録済み写真。未登録・不正URLなら写真欄を省略する。 -->
-  <figure class="sake-product-photo" th:if="${!#strings.isEmpty(sake.imageUrl)}">
-    <img th:src="${sake.imageUrl}" th:alt="|${sake.name}の商品写真|" width="480" height="480" decoding="async" referrerpolicy="no-referrer">
-  </figure>
-    <!-- 写真とお気に入り・購入リンクをまとめて追従させる。 -->
-      <div th:replace="~{fragments/sake-actions :: actions}"></div>
+    <section class="sake-intro" aria-labelledby="sake-name">
+      <a class="sake-home-link" th:href="@{/}"><img th:src="@{/images/site-icon.png}" src="/images/site-icon.png" alt="" width="32" height="32">ホームに戻る</a>
+      <p class="sake-brewery" th:if="${!#strings.isEmpty(page.brewery)}" th:text="${page.brewery}"></p>
+      <div class="sake-heading-row">
+        <h1 id="sake-name" th:text="${#strings.isEmpty(page.name) ? sake.name : page.name}"></h1>
+      </div>
+      <div class="sake-introduction" th:with="intro=${#strings.isEmpty(page.introduction) ? sake.description : page.introduction}" th:unless="${#strings.isEmpty(page.introduction) and #strings.isEmpty(sake.description)}">
+        <div th:replace="~{fragments/sake-description :: description(${intro})}"></div>
+      </div>
+    </section>
+    <figure class="sake-product-photo" th:if="${!#strings.isEmpty(sake.imageUrl)}">
+      <img th:src="@{${sake.imageUrl}}" th:attr="data-alternate-src=${alternateImage}" th:alt="|${sake.name}の商品写真|" width="480" height="480" decoding="async" referrerpolicy="no-referrer">
+      <figcaption class="sake-image-fallback" hidden>商品写真を読み込めませんでした。</figcaption>
+    </figure>
   </div>
-  <div class="sake-product-details">
-  <section class="sake-intro" aria-labelledby="sake-name">
-    <a class="sake-home-link" th:href="@{/}"><img th:src="@{/images/site-icon.png}" src="/images/site-icon.png" alt="" width="32" height="32">ホームに戻る</a>
-    <p class="sake-brewery" th:if="${!#strings.isEmpty(page.brewery)}" th:text="${page.brewery}"></p>
-    <div class="sake-heading-row">
-      <h1 id="sake-name" th:text="${#strings.isEmpty(page.name) ? sake.name : page.name}"></h1>
-    </div>
-    <div class="sake-introduction" th:with="intro=${#strings.isEmpty(page.introduction) ? sake.description : page.introduction}" th:unless="${#strings.isEmpty(page.introduction) and #strings.isEmpty(sake.description)}">
-      <div th:replace="~{fragments/sake-description :: description(${intro})}"></div>
-    </div>
+  <section class="sake-panel sake-tag-panel" aria-labelledby="sake-tags-title" th:if="${!#lists.isEmpty(sakeTags)}">
+    <h2 id="sake-tags-title">味わいのタグ</h2>
+    <p class="sake-note">タグを選ぶと、同じ特徴の日本酒が見つかります。</p>
+    <ul class="sake-chips sake-description-tags">
+      <li th:each="tag : ${sakeTags}"><a th:href="@{/search(keyword=${'#' + tag})} + '#search-results'" th:text="|#${tag}|" th:attr="aria-label=|${tag}の日本酒を検索|"></a></li>
+    </ul>
   </section>
-  <th:block th:if="${#strings.isEmpty(sake.imageUrl)}"><div th:replace="~{fragments/sake-actions :: actions}"></div></th:block>
+  <div th:replace="~{fragments/sake-actions :: actions}"></div>
   <div class="sake-intro-actions">
     <p th:if="${publicReviews.total > 0}"><a href="#public-reviews" th:text="|★ ${#numbers.formatDecimal(publicReviews.average, 1, 1)} / 5（${publicReviews.total}件の評価）|"></a></p>
     <div class="sake-actions">
@@ -71,13 +74,6 @@
 
   <!-- 紹介情報が登録された項目だけを表示する。th:eachは一覧の各項目を繰り返して描く。 -->
   <div class="sake-info-grid">
-    <section class="sake-panel sake-tag-panel" aria-labelledby="sake-tags-title" th:if="${!#lists.isEmpty(sakeTags)}">
-      <h2 id="sake-tags-title">味わいのタグ</h2>
-      <p class="sake-note">タグを選ぶと、同じ特徴の日本酒が見つかります。</p>
-      <ul class="sake-chips sake-description-tags">
-        <li th:each="tag : ${sakeTags}"><a th:href="@{/search(keyword=${'#' + tag})} + '#search-results'" th:text="|#${tag}|" th:attr="aria-label=|${tag}の日本酒を検索|"></a></li>
-      </ul>
-    </section>
     <section class="sake-panel" th:if="${!#lists.isEmpty(page.taste) or !#lists.isEmpty(page.aroma)}">
       <h2>どんな味わい？</h2>
       <div th:if="${!#lists.isEmpty(page.taste)}"><h3>味わい</h3><ul class="sake-chips"><li th:each="item : ${page.taste}" th:text="${item}"></li></ul></div>
@@ -92,9 +88,6 @@
   </div>
 
   <p class="sake-official" th:if="${!#strings.isEmpty(page.officialUrl)}"><a th:href="@{/sake/{id}/outbound/official(id=${sake.id})}" target="_blank" rel="noopener noreferrer nofollow">もっと詳しく：酒造の公式サイト ↗<span class="visually-hidden">（新しいタブで開く）</span></a></p>
-
-  </div>
-  </div>
 
   <!-- 銘柄の表示の下で、登録済みのおつまみ・料理例を案内する。 -->
   <section class="sake-panel sake-food-panel" aria-labelledby="sake-food-title">

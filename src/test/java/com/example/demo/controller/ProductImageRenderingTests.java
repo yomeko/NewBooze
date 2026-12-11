@@ -57,7 +57,8 @@ class ProductImageRenderingTests {
         var catalog = new SakeCatalogService(repository, tags, new ProductImagePublicationService(
                 new ObjectMapper(), new ClassPathResource("data/product-image-publication.json")));
         var pages = mock(SakePageService.class);
-        when(pages.pageFor(any())).thenReturn(new SakePage(1, entity.getName(), "", "",
+        when(pages.purchaseLinkFor(any(), any())).thenCallRealMethod();
+        when(pages.pageFor(any())).thenAnswer(call -> new SakePage(1, entity.getName(), "", "",
                 null, null, null, null, null, null, OFFICIAL_PAGE, null, null));
         interactions = mock(SakeInteractionService.class);
         when(interactions.publicReviews(1L, "newest", 0)).thenReturn(
@@ -118,6 +119,28 @@ class ProductImageRenderingTests {
         assertThat(html).contains("href=\"/sake/1/outbound/official\"", "href=\"/images/site-icon.png\"")
                 .contains(IMAGE, "class=\"sake-product-photo\"");
         assertThat(entity.getImageUrl()).isEqualTo(IMAGE);
+    }
+
+    @Test void missingCatalogUrlsUseMatchingProductAndDisplayTagsBelowItsPhoto() throws Exception {
+        entity.setName("ぎんから");
+        entity.setRegion("東京都");
+        entity.setImageUrl(null);
+        var tag = new com.example.demo.entity.Tag(1L, "辛口", "味わい");
+        var score = new com.example.demo.entity.SakeTag(
+                new com.example.demo.entity.SakeTagId(1L, 1L), entity, tag, (byte) 3);
+        when(tags.findByIdSakeIdIn(any())).thenReturn(List.of(score));
+        String html = mvc.perform(get("/sake/1")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("sake_ginkara1800.jpg", "/sake/1/outbound/purchase", "蔵元公式通販で購入");
+        assertThat(html.indexOf("id=\"sake-name\"")).isLessThan(html.indexOf("class=\"sake-product-photo\""));
+        assertThat(html.indexOf("class=\"sake-product-photo\"")).isLessThan(html.indexOf("#辛口</a>"));
+        entity.setImageUrl("https://images.example/old.jpg");
+        String stale = mvc.perform(get("/sake/1")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(stale).contains("src=\"https://images.example/old.jpg\"", "data-alternate-src=\"https://cdn.shopify.com/");
+        entity.setImageUrl(null);
+        entity.setRegion("京都府");
+        String other = mvc.perform(get("/sake/1")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(other).doesNotContain("sake_ginkara1800.jpg", "蔵元公式通販で購入");
     }
 
     @Test void productPhotoPolicyDoesNotHidePublicReviewProfileImages() throws Exception {

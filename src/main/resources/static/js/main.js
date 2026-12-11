@@ -296,8 +296,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 読み込み失敗時は案内へ切り替え、写真のない枠をコンパクトにする。
-  document.querySelectorAll('.sake-card-image img').forEach(img => {
+  document.querySelectorAll('.sake-card-image img, .sake-product-photo img').forEach(img => {
     const fallback = () => {
+      if (img.dataset.alternateSrc) {
+        const alternate = img.dataset.alternateSrc;
+        delete img.dataset.alternateSrc;
+        img.src = alternate;
+        return;
+      }
       img.hidden = true;
       img.parentElement.querySelector('.sake-image-fallback').hidden = false;
     };
