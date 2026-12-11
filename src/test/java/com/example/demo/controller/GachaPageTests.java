@@ -94,6 +94,23 @@ class GachaPageTests {
                 .andExpect(content().string(not(containsString("href=\"javascript:alert(1)\""))));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/gacha"})
+    void importedPurchaseLinkAndPriceNoteStayOnConsecutiveRows(String path) throws Exception {
+        String url = "https://example.com/?pid=61024083";
+        var selected = new Sake(30, "特別純米", "", "", "純米", "", 15, 0,
+                "商品紹介。【購入先：商品購入ページ】" + url + "　在庫は購入時に確認。"
+                + "【価格対象：300ml】公式通販の税込表示。【商品詳細】" + url,
+                "", Map.of(), null, 0);
+        when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected, null)));
+        String html = mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(html).containsOnlyOnce("href=\"" + url + "\"")
+                .containsPattern("【購入先：商品購入ページ】</span><a[^>]*>詳細</a>\\s*</p>\\s*<p>\\s*"
+                        + "<span>【価格対象：300ml】</span><span>公式通販の税込表示。</span>")
+                .contains("在庫は購入時に確認。");
+    }
+
     @Test void dedicatedPageHasItsOwnHeadingNavigationAndNoHomeTopics() throws Exception {
         mvc.perform(get("/gacha")).andExpect(status().isOk())
                 .andExpect(content().string(containsString(">ガチャを引く</a>")))

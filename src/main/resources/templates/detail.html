@@ -34,7 +34,9 @@
     <div class="sake-heading-row">
       <h1 id="sake-name" th:text="${#strings.isEmpty(page.name) ? sake.name : page.name}"></h1>
     </div>
-    <p class="sake-introduction" th:if="${!#strings.isEmpty(page.introduction)}" th:text="${page.introduction}"></p>
+    <div class="sake-introduction" th:with="intro=${#strings.isEmpty(page.introduction) ? sake.description : page.introduction}" th:unless="${#strings.isEmpty(page.introduction) and #strings.isEmpty(sake.description)}">
+      <div th:replace="~{fragments/sake-description :: description(${intro})}"></div>
+    </div>
   </section>
   <th:block th:if="${#strings.isEmpty(sake.imageUrl)}"><div th:replace="~{fragments/sake-actions :: actions}"></div></th:block>
   <div class="sake-intro-actions">
