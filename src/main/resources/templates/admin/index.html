@@ -1,43 +1,24 @@
 <!doctype html>
 <html lang="ja" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>管理画面 - 一升の出会い</title>
-  <link rel="stylesheet" th:href="@{/css/style.css}">
-  <link rel="stylesheet" th:href="@{/css/admin.css}">
-</head>
+<head th:replace="~{fragments/admin :: head('サイトの利用状況')}"></head>
 <body>
 <header th:replace="~{fragments/site-header :: siteHeader('admin')}"></header>
-<main class="admin-page admin-dashboard">
-  <h1>管理画面</h1>
-  <nav class="admin-nav" aria-label="管理メニュー">
-    <a th:href="@{/admin}" aria-current="page">管理トップ</a>
-    <a th:href="@{/admin/sake/new}">日本酒を登録</a>
-    <a th:href="@{/admin/users}">ユーザー一覧・検索</a>
-    <a th:href="@{/admin/post-reports}">飲酒投稿の通報</a>
-    <a th:href="@{/admin/guest-funnel}">ゲスト登録の集計</a>
-  </nav>
-
-  <div class="admin-analytics-unavailable" role="status" th:unless="${analyticsAvailable}">
+<main class="admin-page">
+  <header th:replace="~{fragments/admin :: header('index', 'サイトの利用状況', '閲覧数と公式サイトへの遷移数から、人気の傾向を確認できます。')}"></header>
+  <div class="admin-panel admin-notice" role="status" th:unless="${analyticsAvailable}">
     <h2>集計情報を取得できませんでした</h2>
     <p>時間をおいてページを再読み込みしてください。日本酒の登録やユーザーの検索は、上の管理メニューから利用できます。</p>
   </div>
 
   <th:block th:if="${analyticsAvailable}">
-    <div class="admin-dashboard-heading">
-      <div><h2>サイトの利用状況</h2><p>閲覧数と公式サイトへの遷移数から、人気の傾向を確認できます。</p></div>
-      <span class="admin-period-label">集計開始からの累計</span>
-    </div>
-
     <dl class="admin-stat-grid">
-      <div class="admin-stat"><dt>サイト閲覧数（PV）</dt><dd><strong th:text="${#numbers.formatInteger(analytics.totalViews, 1, 'COMMA')}">0</strong><span>PV</span></dd></div>
+      <div class="admin-stat"><dt>累計閲覧数</dt><dd><strong th:text="${#numbers.formatInteger(analytics.totalViews, 1, 'COMMA')}">0</strong><span>PV</span></dd></div>
       <div class="admin-stat"><dt>今日の閲覧数</dt><dd><strong th:text="${#numbers.formatInteger(analytics.todayViews, 1, 'COMMA')}">0</strong><span>PV</span></dd></div>
-      <div class="admin-stat"><dt>公式サイトへの遷移数</dt><dd><strong th:text="${#numbers.formatInteger(analytics.totalClicks, 1, 'COMMA')}">0</strong><span>回</span></dd></div>
+      <div class="admin-stat"><dt>公式サイトへの累計遷移数</dt><dd><strong th:text="${#numbers.formatInteger(analytics.totalClicks, 1, 'COMMA')}">0</strong><span>回</span></dd></div>
     </dl>
 
     <div class="admin-analytics-grid">
-      <section class="admin-analytics-panel" aria-labelledby="page-views-title">
+      <section class="admin-panel" aria-labelledby="page-views-title">
         <div class="admin-panel-heading"><h2 id="page-views-title">閲覧数の推移</h2><span>直近14日間</span></div>
         <p class="admin-chart-note">横軸は日付、縦軸はPVです。日本時間で集計しています。</p>
         <figure class="admin-view-chart">
@@ -73,7 +54,7 @@
         <p class="admin-chart-note">ページを開くたびに1PVとして数えます。管理画面・ログイン画面などは集計に含めません。</p>
       </section>
 
-      <section class="admin-analytics-panel" aria-labelledby="sake-ranking-title">
+      <section class="admin-panel" aria-labelledby="sake-ranking-title">
         <div class="admin-panel-heading"><h2 id="sake-ranking-title">人気の日本酒トップ10</h2><span>公式サイトへの遷移数順</span></div>
         <p class="admin-empty-state" th:if="${#lists.isEmpty(analytics.topSakes)}">まだ公式サイトへの遷移がありません。利用されると、ここに人気の日本酒が表示されます。</p>
         <ol class="admin-sake-ranking" th:unless="${#lists.isEmpty(analytics.topSakes)}" aria-label="公式サイトへの遷移数が多い日本酒">
@@ -86,7 +67,7 @@
       </section>
     </div>
 
-    <section class="admin-analytics-panel admin-tag-analytics" aria-labelledby="tag-ranking-title">
+    <section class="admin-panel admin-tag-analytics" aria-labelledby="tag-ranking-title">
       <div class="admin-panel-heading"><h2 id="tag-ranking-title">タグごとの人気</h2><span>累計遷移数順</span></div>
       <p class="admin-chart-note">タグ名を開くと、そのタグの日本酒トップ5を確認できます。</p>
       <p class="admin-empty-state" th:if="${#lists.isEmpty(analytics.tags)}">登録されているタグがありません。</p>

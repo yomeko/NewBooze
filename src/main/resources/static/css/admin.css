@@ -1,80 +1,161 @@
-/* 管理画面専用の見た目。.admin-page内だけに適用し、共通の色はstyle.cssの変数を使う。 */
-.admin-page { max-width: 960px; margin: 40px auto; padding: 24px; }
-.admin-page nav { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
-.admin-nav a { padding: 10px 14px; border-bottom: 3px solid transparent; border-radius: 4px 4px 0 0; }
-/* 現在表示している管理メニューに背景と下線を付ける。aria-currentはHTML側が指定する。 */
-.admin-nav a[aria-current="page"] { background: #eadfd2; border-bottom-color: var(--accent, #8d3829); color: var(--accent, #8d3829); }
-.admin-nav a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-/* ユーザー一覧の表。border-collapseで隣り合うセルの罫線を1本にまとめる。 */
-.admin-page table { width: 100%; border-collapse: collapse; }
-.admin-page td, .admin-page th { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
-.admin-page .form-group { margin-bottom: 20px; min-width: 0; }
-.admin-page input, .admin-page select, .admin-page textarea { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 6px; }
-.admin-page .error { color: #b3261e; }
-.admin-page .success { color: #23734b; }
-/* 地域・度数・価格を3列に並べる。minmax(0, 1fr)で長い入力内容でも列からはみ出しにくくする。 */
-.admin-form-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.admin-page .field-help { margin: 8px 0 0; font-size: 13px; color: #706b5e; line-height: 1.6; }
-/* 画面幅700px以下では入力欄を1列にし、スマートフォンでも読みやすくする。 */
-@media (max-width: 700px) {
-  .admin-page { margin: 20px auto; padding: 20px; }
-  .admin-form-row { grid-template-columns: 1fr; gap: 0; }
-  .admin-nav a { padding: 8px 10px; }
+/* 管理画面の共通メニューと見出し。公開画面の色と書体を引き継ぐ。 */
+.admin-page {
+  --admin-gap: clamp(16px, 2vw, 24px);
+  --admin-danger: #a33127;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding: 32px clamp(16px, 4vw, 48px) 64px;
+  overflow-wrap: anywhere;
+}
+.admin-nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.admin-page .admin-nav > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 4px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--seiran);
+  letter-spacing: 0;
+}
+.admin-nav svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.admin-nav a:hover { background: #edf2f8; }
+.admin-page .admin-nav > a[aria-current="page"] { background: var(--seiran); color: white; box-shadow: inset 0 -3px var(--gold); }
+.admin-page :is(h1, h2) { font-family: inherit; }
+.admin-header { margin-bottom: var(--admin-gap); }
+.admin-header h1 { margin: 30px 0 8px; padding-left: 14px; border-left: 4px solid var(--gold); font-size: clamp(21px, 3vw, 30px); }
+.admin-header p { margin: 0; max-width: none; font-size: 15px; color: var(--muted); }
+.admin-panel {
+  min-width: 0;
+  padding: var(--admin-gap);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--cream);
+}
+.admin-page > .admin-panel + .admin-panel, .admin-page > .admin-notice + .admin-panel { margin-top: var(--admin-gap); }
+.admin-panel h2 { margin: 0 0 16px; font-size: clamp(18px, 2vw, 20px); }
+.admin-panel-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
+.admin-panel-heading h2 { margin: 0; }
+.admin-panel-heading > span, .admin-page .field-help { font-size: 14px; color: var(--muted); }
+.admin-page .field-help, .admin-page .error { margin: 8px 0 0; font-size: 14px; }
+.admin-page .error { color: var(--admin-danger); }
+.admin-notice { max-width: none; padding: 16px; border-left: 4px solid var(--gold); background: var(--cream); }
+.admin-notice p { margin: 0; }
+.admin-page .admin-notice.error { border-color: var(--admin-danger); margin-top: var(--admin-gap); }
+.admin-notice.success { color: #206543; border-color: currentColor; }
+.admin-empty-state { max-width: none; margin: 16px 0 0; padding: 18px; background: #faf8f3; border: 1px dashed var(--line); border-radius: 6px; font-size: 14px; color: var(--muted); }
+
+/* 検索・期間指定・登録に共通の入力欄と操作ボタン。 */
+.admin-page .form-group { min-width: 0; margin: 0; }
+.admin-panel > .form-group + .form-group { margin-top: 16px; }
+.admin-page .form-group :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #a9a191;
+  border-radius: 6px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+}
+.admin-page .form-group :is(input, select, textarea):focus-visible,
+.admin-page .guest-funnel-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.admin-page .button { display: inline-flex; justify-content: center; align-items: center; border: 1px solid var(--seiran); border-radius: 6px; color: var(--seiran); font-family: inherit; font-weight: 700; }
+.admin-page .button:hover, .admin-page .pagination a:hover { background: #edf2f8; }
+.admin-page .button.primary { background: var(--seiran); color: white; }
+.admin-page .button.primary:hover { background: #183659; }
+.admin-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.admin-filters .form-group { flex: 1 1 180px; }
+.admin-filters > .form-group + .form-group { margin: 0; }
+.admin-page .pagination { margin: 24px 0 0; font-size: 14px; }
+.admin-page .pagination a { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; background: var(--cream); color: var(--seiran); font-size: 14px; }
+
+/* 一覧表とゲスト集計。横に長い集計表は表の領域だけスクロールする。 */
+.admin-page table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.admin-page :is(td, th) { padding: 12px; text-align: left; border-bottom: 1px solid var(--line); }
+.admin-page thead { background: #f5f3ed; }
+.admin-page tbody th { font-weight: 400; }
+.admin-users-table :is(td, th):first-child { width: 15%; }
+.admin-users-table :is(td, th):last-child { width: 25%; white-space: nowrap; }
+.admin-role { color: var(--seiran); font-weight: 700; }
+.admin-rate { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 16px; font-size: 14px; }
+.admin-rate strong { font-size: 32px; line-height: 1.3; color: var(--seiran); }
+.guest-funnel-scroll { overflow-x: auto; }
+.guest-funnel-table { white-space: nowrap; }
+.guest-funnel-table caption { text-align: left; padding-bottom: 8px; font-weight: 700; }
+.guest-funnel-table :is(th, td):not(:first-child), .admin-view-daily-table :is(th, td):last-child { text-align: right; }
+
+/* 通報の削除操作は確認を開いてから実行する。 */
+.admin-report-comment { margin: 12px 0; padding: 12px 16px; white-space: pre-wrap; background: #f5f3ed; border-left: 3px solid var(--line); }
+.admin-report details { margin: 16px 0 0; padding: 0; border: 0; border-top: 1px solid var(--line); }
+.admin-report summary { padding-top: 14px; color: var(--admin-danger); font-size: 15px; }
+.admin-report .button.admin-delete { color: var(--admin-danger); border-color: currentColor; }
+.admin-report .button.admin-delete:hover { background: var(--admin-danger); color: white; }
+
+@media (max-width: 760px) {
+  .admin-page { padding-top: 16px; }
+  .admin-nav { gap: 2px; padding: 3px; }
+  .admin-page .admin-nav > a { flex-direction: column; gap: 4px; padding: 10px 0; font-size: clamp(11px, 3.2vw, 14px); }
+  .admin-header h1 { margin-top: 22px; }
+  .admin-header p { font-size: 14px; }
+  .admin-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-filters .form-group { grid-column: 1 / -1; }
+  .admin-page .button { padding-inline: 10px; }
+  .admin-page :is(td, th) { padding: 10px 6px; }
+  .admin-page .pagination a { padding-inline: 6px; font-size: 13px; }
 }
 
-/* 商品詳細と同じ、商品画像と紹介パネルの構成。 */
-.admin-product-page { max-width: 1200px; }
-.admin-form-heading { margin-bottom: 28px; }
-.admin-product-layout { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 28px; align-items: start; }
-.admin-product-image { position: sticky; top: 20px; padding: 24px; border: 1px solid var(--line, #ddd); border-radius: 12px; background: var(--cream, #faf7f0); }
-.admin-image-preview { display: flex; align-items: center; justify-content: center; min-height: 280px; margin: 20px 0; border: 1px dashed #c8bbaa; border-radius: 10px; background: #fff; padding: 16px; }
-.admin-image-preview img { max-width: 100%; max-height: 340px; object-fit: contain; }
-.admin-image-preview img[hidden], .admin-image-preview p[hidden] { display: none; }
-.admin-image-preview p { text-align: center; color: #706b5e; font-size: 13px; }
-.admin-detail-panel { border: 1px solid var(--line, #ddd); border-radius: 12px; padding: 24px; background: #fff; margin-bottom: 20px; }
-.admin-detail-panel h3 { margin: 0 0 18px; }
-.admin-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.admin-detail-grid .admin-detail-panel { margin-bottom: 0; }
-.admin-detail-grid { margin-bottom: 20px; }
+/* 日本酒登録 */
+.admin-form-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.admin-product-layout { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: var(--admin-gap); align-items: start; }
+.admin-product-details, .admin-detail-grid { display: grid; gap: var(--admin-gap); min-width: 0; }
+.admin-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
+.admin-full-row { grid-column: 1 / -1; }
+@media (min-width: 901px) and (min-height: 900px) {
+  .admin-product-image { position: sticky; top: var(--header-clearance); }
+}
+.admin-catalog-fields { margin-top: var(--admin-gap); }
+.admin-catalog-fields > .field-help { margin-bottom: 16px; }
+.admin-image-preview { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: 240px; margin-bottom: 16px; padding: 16px; border: 1px dashed var(--line); border-radius: 6px; background: #faf8f3; }
+.admin-image-preview img { min-width: 0; max-width: 100%; max-height: 340px; object-fit: contain; }
+.admin-image-preview p { text-align: center; color: var(--muted); font-size: 13px; }
 .admin-tag-options { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.admin-tag-options label { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 20px; cursor: pointer; }
-.admin-tag-options input { width: auto; }
-.admin-tag-options label:has(input:checked) { border-color: var(--red); background: #fff3f0; }
-.admin-tag-options label:has(input:focus-visible) { outline: 3px solid var(--gold); outline-offset: 3px; }
-.admin-tag-score { font-size: 12px; font-weight: 700; color: var(--red); white-space: nowrap; }
-.admin-tag-score[hidden] { display: none; }
-.admin-page .admin-tag-summary { margin-top: 16px; overflow-wrap: anywhere; }
+.admin-tag-options label { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; cursor: pointer; }
+.admin-tag-options input { margin: 0; accent-color: var(--seiran); }
+.admin-tag-options label:has(input:checked) { border-color: var(--seiran); background: #edf2f8; }
+.admin-tag-score { font-size: 12px; font-weight: 700; color: var(--seiran); white-space: nowrap; }
+.admin-page .admin-tag-summary { margin-top: 16px; }
 .admin-save-actions { text-align: right; padding: 16px 0; }
-.admin-save-actions p { color: #706b5e; font-size: 13px; }
-.admin-catalog-fields { margin-top: 24px; }
+.admin-save-actions p { max-width: none; color: var(--muted); font-size: 14px; }
 @media (max-width: 900px) {
-  .admin-product-layout { grid-template-columns: 1fr; }
-  .admin-product-image { position: static; }
-  .admin-image-preview { min-height: 200px; }
+  .admin-product-layout { grid-template-columns: minmax(0, 1fr); }
+  .admin-image-preview { min-height: 160px; }
 }
 @media (max-width: 700px) {
-  .admin-detail-grid { grid-template-columns: 1fr; }
-  .admin-detail-panel { padding: 18px; }
+  .admin-form-row, .admin-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-save-actions .button { width: 100%; }
 }
 
 /* 管理トップの集計。数値・日付・ランキングはJavaScriptなしでも読める。 */
-.admin-dashboard { max-width: 1200px; }
-.admin-dashboard-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin: 32px 0 20px; }
-.admin-dashboard-heading h2 { margin: 0 0 8px; font-family: inherit; font-size: 24px; }
-.admin-dashboard-heading p { margin: 0; color: var(--muted, #626a65); font-size: 14px; }
-.admin-period-label { padding: 6px 12px; border: 1px solid var(--line); border-radius: 20px; font-size: 12px; color: var(--muted, #626a65); }
-.admin-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0 0 28px; }
-.admin-stat { padding: 22px 24px; border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 8px; background: var(--cream); }
+.admin-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--admin-gap); margin: 0 0 var(--admin-gap); }
+.admin-stat { padding: var(--admin-gap); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 8px; background: var(--cream); }
 .admin-stat dt { font-size: 14px; }
 .admin-stat dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 6px 0 0; }
-.admin-stat strong { font-size: clamp(28px, 3.5vw, 40px); font-variant-numeric: tabular-nums; line-height: 1.4; overflow-wrap: anywhere; }
+.admin-stat strong { color: var(--seiran); font-size: clamp(28px, 3.5vw, 40px); font-variant-numeric: tabular-nums; line-height: 1.4; overflow-wrap: anywhere; }
 .admin-stat dd > span { font-size: 13px; color: var(--muted, #626a65); }
-.admin-analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; }
-.admin-analytics-panel { min-width: 0; padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--cream); }
-.admin-panel-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
-.admin-panel-heading h2 { margin: 0; font-family: inherit; font-size: 20px; }
-.admin-panel-heading > span { font-size: 12px; color: var(--muted, #626a65); }
+.admin-analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--admin-gap); }
 .admin-chart-note { margin: 10px 0; font-size: 12px; color: var(--muted, #626a65); line-height: 1.8; }
 .admin-view-chart { margin: 22px 0 12px; }
 .admin-view-line-chart { display: block; width: 100%; height: auto; overflow: visible; }
@@ -84,11 +165,6 @@
 .admin-view-point { fill: var(--cream, #fff); stroke: var(--red); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .admin-view-daily-details { margin: 12px 0 20px; padding: 0; border: 0; border-top: 1px solid var(--line); background: transparent; }
 .admin-view-daily-details summary { padding: 12px 0; cursor: pointer; font-size: 13px; }
-.admin-view-daily-details summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-.admin-view-daily-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-.admin-view-daily-table th, .admin-view-daily-table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
-.admin-view-daily-table tbody th { font-weight: 400; }
-.admin-view-daily-table th:last-child, .admin-view-daily-table td:last-child { text-align: right; }
 .admin-sake-ranking { margin: 12px 0 0; padding: 0; list-style: none; }
 .admin-sake-ranking li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .admin-sake-ranking li:last-child { border-bottom: 0; }
@@ -96,10 +172,9 @@
 .admin-sake-ranking li:first-child .admin-rank { font-weight: 700; color: var(--red); }
 .admin-sake-ranking a { min-width: 0; font-size: 14px; overflow-wrap: anywhere; text-underline-offset: 3px; }
 .admin-count { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.admin-empty-state { margin: 18px 0; padding: 18px; background: #f3eee5; border-radius: 4px; font-size: 14px; color: var(--muted, #626a65); }
-.admin-tag-analytics { margin-top: 24px; }
+.admin-tag-analytics { margin-top: var(--admin-gap); }
 .admin-tag-rankings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 20px; margin: 20px 0; }
-.admin-tag-ranking { min-width: 0; border: 1px solid var(--line); border-radius: 6px; }
+.admin-tag-ranking { min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
 .admin-tag-ranking summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 14px 16px; border-radius: 6px; cursor: pointer; list-style: none; }
 .admin-tag-ranking summary::-webkit-details-marker { display: none; }
 .admin-tag-ranking summary:hover { background: #f3eee5; }
@@ -111,32 +186,18 @@
 .admin-tag-sakes { margin: 0; padding: 4px 16px; }
 .admin-tag-ranking > .admin-empty-state { margin: 12px; }
 .admin-count-definition { padding-top: 14px; border-top: 1px solid var(--line); }
-.admin-analytics-unavailable { padding: 24px; background: var(--cream); border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: 6px; }
-.admin-analytics-unavailable h2 { margin: 0 0 10px; font-family: inherit; font-size: 20px; }
-.admin-analytics-unavailable p { margin: 0; }
-.admin-dashboard a:focus-visible, .admin-tag-ranking summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 @media (max-width: 850px) {
   .admin-analytics-grid, .admin-tag-rankings { grid-template-columns: 1fr; }
 }
 @media (max-width: 600px) {
-  .admin-dashboard { padding: 16px; }
   .admin-stat-grid { grid-template-columns: 1fr; gap: 10px; }
   .admin-stat { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; }
   .admin-stat dd { justify-content: flex-end; margin: 0; }
   .admin-stat strong { font-size: 28px; }
-  .admin-analytics-panel { padding: 18px 16px; }
-  .admin-panel-heading h2 { font-size: 18px; }
   .admin-sake-ranking li { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; }
   .admin-chart-label, .admin-chart-unit { font-size: 21px; }
   .admin-tag-ranking summary { gap: 10px; padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .admin-tag-expand > span { transition: none; }
-}
-.guest-funnel-scroll {
-  overflow-x: auto;
-}
-
-.guest-funnel-table {
-  min-width: 38rem;
 }
