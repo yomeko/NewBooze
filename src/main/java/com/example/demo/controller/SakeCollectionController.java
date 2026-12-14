@@ -1,8 +1,11 @@
 package com.example.demo.controller;
 
+import com.example.demo.service.PairingService;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeCollectionService;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.TransactionException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -12,10 +15,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class SakeCollectionController {
     private final SakeCatalogService catalog;
     private final SakeCollectionService collections;
+    private final PairingService pairings;
 
-    public SakeCollectionController(SakeCatalogService catalog, SakeCollectionService collections) {
+    public SakeCollectionController(SakeCatalogService catalog, SakeCollectionService collections, PairingService pairings) {
         this.catalog = catalog;
         this.collections = collections;
+        this.pairings = pairings;
     }
 
     @GetMapping("/ranking")
@@ -28,6 +33,14 @@ public class SakeCollectionController {
     @GetMapping("/pairings")
     public String pairings(Model model) {
         model.addAttribute("foodSuggestions", collections.foodSuggestions());
+        try {
+            var items = pairings.items();
+            model.addAttribute("snacks", items.stream().filter(item -> "SNACK".equals(item.category())).toList());
+            model.addAttribute("vessels", items.stream().filter(item -> "VESSEL".equals(item.category())).toList());
+        } catch (DataAccessException | TransactionException ex) {
+            // 新しいテーブルを取得できない場合も既存の料理例・酒器ガイドは残す。
+            model.addAttribute("pairingsUnavailable", true);
+        }
         return collectionPage(model, "pairings", "おつまみ・酒器",
                 "日本酒の香りや味わいに合わせて、食卓の一品と酒器を選んでみましょう。");
     }

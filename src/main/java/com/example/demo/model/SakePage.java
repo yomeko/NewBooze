@@ -72,7 +72,7 @@ public record SakePage(long id, String name, String introduction, String brewery
      * 外部リンクがHTTPSのURLか、ホスト名があるか、認証情報が含まれていないかを確認する。
      * 空欄なら空欄のまま返し、条件に合わないURLは読み込みエラーにする。
      */
-    private static String url(String value) {
+    public static String url(String value) {
         value = clean(value);
         if (value.isEmpty()) return value;
         URI uri = URI.create(value);

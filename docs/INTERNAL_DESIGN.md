@@ -1,14 +1,14 @@
 # 一升の出会い 内部設計書
 
-版数 第2.5版　更新日 2026年12月9日
+版数 第2.6版　更新日 2026年12月14日
 
-本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは29テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルを追加した。
+本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは30テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルと、おつまみ・酒器の1テーブルを追加した。
 
 ## 1 文書の位置づけ
 
 ### 1.1 目的と対象
 
-要件定義書 第2.8版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第1.6版、DB設計は第0.3版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第2.9版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第1.7版、DB設計は第0.4版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
@@ -57,7 +57,7 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 
 ### 3.1 方針とテーブル一覧
 
-DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。作成SQLの29テーブルのうち、レビュー・詳細紹介・集計・ゲストの保存・会員の検索タグなどはJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
+DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。作成SQLの30テーブルのうち、レビュー・詳細紹介・集計・ゲストの保存・会員の検索タグ、おつまみ・酒器などはJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
 
 | テーブル | 主キー | 主な役割 |
 |---|---|---|
@@ -67,6 +67,7 @@ DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validate�
 | tags | id | 特徴名と分類 |
 | sake | id | brewery_id、sake_type_id、名称・地域・度数・価格・画像 |
 | sake_page_details | sake_id | 詳細紹介のdetail_json |
+| pairing_items | id | 会員向けのおつまみ・酒器の紹介 |
 | diagnosis_questions | id | 設問と表示順 |
 | diagnosis_choices | id | question_idと選択肢文 |
 | choice_tags | choice_idとtag_id | 診断のweight |
@@ -116,7 +117,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 | 診断履歴 diagnosis-history.html | 本人の診断日時と設問・回答 |
 | 飲酒投稿 drink-posts.html | 会員向けの一覧と投稿、いいね、通報、本人による削除 |
 | 設定 account-settings.html | プロフィール、画像、パスワード、退会 |
-| 管理 admin配下 | タグ別件数・銘柄トップ10・タグ別トップ5・日別PVの管理トップ、ユーザー検索、銘柄登録、飲酒投稿の通報と対応 |
+| 管理 admin配下 | タグ別件数・銘柄トップ10・タグ別トップ5・日別PVの管理トップ、ユーザー検索、銘柄登録、おつまみ・酒器登録、飲酒投稿の通報と対応 |
 | 特集 collection.html | ランキング、食事と酒器、関連商品、酒蔵、酒種、タグの案内 |
 | 公開案内 about.html、contact.html、external-transmission.html | 研究と終了予定、運営者・窓口の設定状態、外部接続の説明 |
 | プライバシー privacy.html | 登録前にも読める情報の利用目的、公開範囲、保存と終了時の扱い |
@@ -170,6 +171,8 @@ GET /reset-password?token=は形式を確認し、セッション内のフォー
 SakeInteractionServiceはJdbcTemplateで本人のレビューと公開一覧を扱う。入力は星1〜5・コメント最大500文字で、登録済みなら更新する。公開一覧は10件、新しい順・評価高い順・低い順で表示する。フォームの公開初期値はtrue、DBの初期値はfalseである。
 
 AdminControllerは酒種・タグ・URL・画像を検証し、銘柄をsaveAndFlush、詳細JSONを保存、選択タグを選択順に応じたscoreで登録する。酒蔵名が新規なら作成する。DB処理はトランザクション化し、保存失敗時は保存済み画像の削除も試みる。商品画像はJPEG・PNG、最大5MB・2000万画素でuploads/sakeへ保存する。
+
+AdminPairingControllerはADMIN専用の /admin/pairings/new で入力を検証し、CSRF保護付きPOSTでPairingServiceに渡す。種類はSNACK（おつまみ）とVESSEL（酒器）に限定する。名称・紹介文の前後の空白を除き、任意の参考URLをSakePage.urlで検証してJdbcTemplateで保存する。成功時はGETにリダイレクトする。SakeCollectionControllerは /pairings で登録分をIDの降順で種類別に表示し、取得失敗時も既存の案内を残す。
 
 登録フォームはクリックした選択順のtagIdsを送信する。N個選択時は選択順にN、N−1、…、1をsake_tags.scoreへ保存する。解除時は残りの順序で重みを付け直し、再選択時は末尾に追加する。入力エラーでの再表示にも送信された順序を保持する。
 
@@ -276,6 +279,7 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | GET | /admin/guest-funnel | ADMIN、利用開始日別の登録・引き継ぎ集計 |
 | GET | /admin/users | ADMIN、keywordとpage、30件ずつ |
 | GETとPOST | /admin/sake/new | ADMIN、銘柄登録 |
+| GETとPOST | /admin/pairings/new | ADMIN、おつまみ・酒器登録 |
 | GET | /admin/post-reports | ADMIN、対応待ち通報を20件ずつ確認 |
 | POST | /admin/post-reports/{id}/dismiss、/delete-post | ADMIN、通報を閉じる、または投稿を削除 |
 | GET | /ranking、/pairings、/goods | 認証必須、公開レビューの順位・食事と酒器・関連商品案内 |
@@ -359,6 +363,8 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 
 
 ## 9 改版履歴
+
+2026年12月14日　第2.6版　おつまみ・酒器の登録処理と会員向け表示、登録URL、保存先を追加。
 
 2026年12月9日：第2.5版。ガチャだけの3役評価・修正・検証を2回実施。専用Controllerと最大10回分のセッション内保持、上部の再抽選リンク、共通タグの開閉式説明を追加。ホーム・抽選確率・比較選定・DB構造は維持する。
 

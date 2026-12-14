@@ -95,6 +95,18 @@ CREATE TABLE IF NOT EXISTS sake_page_details (
   CONSTRAINT fk_sake_page_details FOREIGN KEY (sake_id) REFERENCES sake(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 会員向け「おつまみ・酒器」の追加掲載分。銘柄別の料理例とは独立して管理する。
+CREATE TABLE IF NOT EXISTS pairing_items (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  category VARCHAR(8) NOT NULL CHECK (category IN ('SNACK', 'VESSEL')),
+  name VARCHAR(100) NOT NULL,
+  description VARCHAR(500) NOT NULL,
+  reference_url VARCHAR(1000) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_pairing_category_name (category, name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 公式サイトへの遷移数。タグの変更後も遷移時点の属性ごとの件数を保持する。
 CREATE TABLE IF NOT EXISTS analytics_sake_clicks (
   sake_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,

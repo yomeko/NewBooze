@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -24,6 +25,7 @@ import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** DBの内容に依存せず、実際の各管理画面でメニューと操作先を検証する。 */
@@ -32,6 +34,7 @@ class AdminNavigationRenderingTests {
     private final DrinkPostService posts = mock(DrinkPostService.class);
     private final GuestService guests = mock(GuestService.class);
     private final AnalyticsService analytics = mock(AnalyticsService.class);
+    private final PairingService pairings = mock(PairingService.class);
     private MockMvc mvc;
 
     @BeforeEach void setup() {
@@ -49,22 +52,34 @@ class AdminNavigationRenderingTests {
                 mock(SakeImageService.class), mock(SakePageService.class), mock(BreweryRepository.class),
                 mock(TagRepository.class), mock(SakeTagRepository.class));
         mvc = MockMvcBuilders.standaloneSetup(admin, new AdminAnalyticsController(analytics),
-                new AdminPostReportController(posts), new GuestFunnelController(guests)).setViewResolvers(views).build();
+                new AdminPairingController(pairings), new AdminPostReportController(posts),
+                new GuestFunnelController(guests), new SakeCollectionController(mock(SakeCatalogService.class),
+                        mock(SakeCollectionService.class), pairings)).setViewResolvers(views).build();
         when(analytics.dashboard()).thenReturn(new AnalyticsService.Dashboard(0, 0, 0, List.of(), List.of(), List.of()));
         when(users.findByNameContainingIgnoreCase(eq(""), any())).thenReturn(Page.empty());
         when(posts.reportQueue(0)).thenReturn(Page.empty());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/admin", "/admin/sake/new", "/admin/users", "/admin/post-reports", "/admin/guest-funnel"})
+    @ValueSource(strings = {"/admin", "/admin/sake/new", "/admin/pairings/new", "/admin/users", "/admin/post-reports", "/admin/guest-funnel"})
     void showsAllManagementLinksAndMarksOnlyTheCurrentPage(String path) throws Exception {
         String html = render(path);
         assertThat(html).containsOnlyOnce("class=\"admin-nav\"").containsOnlyOnce("href=\"/css/admin.css\"");
         String menu = html.substring(html.indexOf("class=\"admin-nav\"")).split("</nav>", 2)[0];
-        assertThat(menu).containsSubsequence("href=\"/admin\"", "href=\"/admin/sake/new\"", "href=\"/admin/users\"",
+        assertThat(menu).containsSubsequence("href=\"/admin\"", "href=\"/admin/sake/new\"", "href=\"/admin/pairings/new\"", "href=\"/admin/users\"",
                 "href=\"/admin/post-reports\"", "href=\"/admin/guest-funnel\"")
                 .containsOnlyOnce("aria-current=\"page\"")
                 .containsPattern("<a(?=[^>]*href=\"" + path + "\")(?=[^>]*aria-current=\"page\")[^>]*>");
+    }
+
+    @Test void failureKeepsPairingInputAndExistingGuides() throws Exception {
+        doThrow(new DataAccessResourceFailureException("unavailable")).when(pairings).register(any());
+        String html = mvc.perform(post("/admin/pairings/new").param("category", "SNACK")
+                .param("name", "テスト料理").param("description", "紹介文の再表示"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("登録を確認できませんでした", "テスト料理", "紹介文の再表示");
+        when(pairings.items()).thenThrow(new DataAccessResourceFailureException("unavailable"));
+        assertThat(render("/pairings")).contains("追加のおつまみ・酒器を取得できませんでした", "銘柄ごとの料理例", "酒器を選ぶ");
     }
 
     @Test void showsEmptyListsAndInvalidDateRange() throws Exception {

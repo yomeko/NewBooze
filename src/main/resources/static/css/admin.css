@@ -9,7 +9,7 @@
 }
 .admin-nav {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   padding: 5px;
   background: var(--cream);
@@ -52,6 +52,7 @@
 .admin-notice p { margin: 0; }
 .admin-page .admin-notice.error { border-color: var(--admin-danger); margin-top: var(--admin-gap); }
 .admin-notice.success { color: #206543; border-color: currentColor; }
+.admin-notice.success a { display: inline-block; color: var(--seiran); font-weight: 700; }
 .admin-empty-state { max-width: none; margin: 16px 0 0; padding: 18px; background: #faf8f3; border: 1px dashed var(--line); border-radius: 6px; font-size: 14px; color: var(--muted); }
 
 /* 検索・期間指定・登録に共通の入力欄と操作ボタン。 */
@@ -104,11 +105,18 @@
 .admin-report .button.admin-delete { color: var(--admin-danger); border-color: currentColor; }
 .admin-report .button.admin-delete:hover { background: var(--admin-danger); color: white; }
 
+/* 登録操作と掲載先への移動を分け、6項目のメニューは狭い画面で2段にする。 */
+.admin-pairing-form { max-width: 820px; margin-inline: auto; }
+.admin-pairing-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: var(--admin-gap); }
+@media (max-width: 1040px) {
+  .admin-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
   .admin-page { padding-top: 16px; }
   .admin-nav { gap: 2px; padding: 3px; }
-  .admin-page .admin-nav > a { flex-direction: column; gap: 4px; padding: 10px 0; font-size: clamp(11px, 3.2vw, 14px); }
+  .admin-page .admin-nav > a { flex-direction: column; gap: 4px; padding: 10px 0; font-size: clamp(12px, 3.4vw, 14px); }
   .admin-header h1 { margin-top: 22px; }
+  .admin-pairing-actions .button { flex: 1 1 180px; }
   .admin-header p { font-size: 14px; }
   .admin-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-filters .form-group { grid-column: 1 / -1; }

@@ -963,6 +963,11 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .collection-hero .lead { margin: 0 auto; }
 .collection-content { width: min(100%, 760px); margin: 0 auto; overflow-wrap: anywhere; }
 .collection-content .guide-step:first-child { padding-top: 0; }
+.pairing-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; padding: 0; margin: 24px 0; list-style: none; }
+.pairing-items li { max-width: none; padding: 20px; background: var(--cream); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 8px; overflow-wrap: anywhere; }
+.pairing-items h3 { margin: 0; color: var(--seiran); }
+.pairing-items p { white-space: pre-line; margin: 10px 0 0; }
+.pairing-items a { display: inline-block; margin-top: 12px; color: var(--seiran); }
 .collection-list { padding-inline-start: 24px; }
 .collection-list li { padding: 14px 8px; border-bottom: 1px solid var(--line); }
 .collection-list li p { margin: 4px 0; }

@@ -42,10 +42,12 @@
     </section>
 
     <div th:case="'pairings'">
+      <p class="collection-status" role="status" th:if="${pairingsUnavailable}">追加のおつまみ・酒器を取得できませんでした。時間をおいて再読み込みしてください。</p>
       <section class="guide-step" aria-labelledby="pairings-food">
         <h2 id="pairings-food">おつまみを選ぶ</h2>
         <p>香りの華やかな吟醸酒には白身魚のカルパッチョ、うま味のある純米酒には肉料理や発酵食品など、味わいを手がかりに組み合わせを試せます。</p>
         <p class="guide-source">出典 <a href="https://japansake.or.jp/traditional_sake_making/" rel="noopener noreferrer" target="_blank">日本酒造組合中央会「國酒と料理の新しいペアリング」（別タブ）</a>。2026年11月9日確認。</p>
+        <ul th:replace="~{fragments/pairing-items :: items(${snacks})}"></ul>
         <h3>銘柄ごとの料理例</h3>
         <p th:if="${#lists.isEmpty(foodSuggestions)}" class="muted">銘柄ごとの料理例はまだ登録されていません。</p>
         <ul th:unless="${#lists.isEmpty(foodSuggestions)}" class="collection-list">
@@ -58,6 +60,7 @@
       <section class="guide-step" aria-labelledby="pairings-cups">
         <h2 id="pairings-cups">酒器を選ぶ</h2>
         <p>少量ずつ楽しむなら小さなおちょこ。色合いも見たいときは透明なグラスが候補です。とっくりを温めて使う場合は、湯せんや電子レンジに対応しているか商品表示を確認しましょう。</p>
+        <ul th:replace="~{fragments/pairing-items :: items(${vessels})}"></ul>
         <div class="actions"><a class="button" th:href="@{/goods}">メーカーの酒器を見る</a><a class="button" th:href="@{/guide#open}">初心者ガイドの飲み方へ</a></div>
       </section>
     </div>

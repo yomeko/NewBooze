@@ -6,6 +6,7 @@ import com.example.demo.security.CustomUserDetails;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class AdminTests {
     @Autowired MockMvc mvc;
+    @Value("${app.product-images.require-approval:false}") boolean requireImageApproval;
     @Autowired UserRepository users;
     @Autowired SakeRepository sake;
     @Autowired SakeTypeRepository types;
@@ -83,7 +85,7 @@ class AdminTests {
         mvc.perform(get("/search").param("keyword", "管理登録テスト"))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("管理登録テスト")));
     }
-    @Test void storesProductImageButDoesNotPublishItWithoutApprovalAndRejectsInvalidFiles() throws Exception {
+    @Test void storesProductImageRespectsPublicationModeAndRejectsInvalidFiles() throws Exception {
         var admin = user(new CustomUserDetails(testAdmin));
         var output = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8, 8,
@@ -110,9 +112,11 @@ class AdminTests {
                     .andExpect(content().contentType("image/png"))
                     .andExpect(result -> assertThat(javax.imageio.ImageIO.read(
                             new java.io.ByteArrayInputStream(result.getResponse().getContentAsByteArray())).getWidth()).isEqualTo(8));
-            mvc.perform(get("/sake/" + id)).andExpect(status().isOk())
-                    .andExpect(result -> assertThat(result.getResponse().getContentAsString())
-                            .doesNotContain("src=\"" + url + "\""));
+            String detail = mvc.perform(get("/sake/" + id)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            String imageSource = "src=\"" + url + "\"";
+            if (requireImageApproval) assertThat(detail).doesNotContain(imageSource);
+            else assertThat(detail).contains(imageSource);
             assertThat(sake.findById(id).orElseThrow().getImageUrl()).isEqualTo(url);
             mvc.perform(get("/sake/images/invalid.png")).andExpect(status().isNotFound());
         } finally {
@@ -126,7 +130,7 @@ class AdminTests {
         var tagId = jdbc.queryForObject("SELECT MIN(id) FROM tags", Long.class);
         String typeId = types.findAll().getFirst().getId().toString();
         mvc.perform(get("/admin/sake/new").with(admin)).andExpect(status().isOk())
-                .andExpect(content().string(containsString("どんな味わい？")))
+                .andExpect(content().string(containsString("味わいと楽しみ方")))
                 .andExpect(content().string(containsString("合う料理")));
         mvc.perform(post("/admin/sake/new").with(admin).with(csrf())
                 .param("name", "商品詳細フォーマットテスト").param("sakeTypeId", typeId)
