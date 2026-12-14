@@ -29,8 +29,20 @@
   <section class="mypage-card" id="password-settings">
       <form th:action="@{/mypage/password}" method="post"><h2>パスワード</h2><div class="form-group"><label for="currentPassword">現在のパスワード</label><input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" required></div><div class="form-group"><label for="newPassword">新しいパスワード</label><input id="newPassword" name="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="new-password-help" required><p id="new-password-help" class="muted">8文字以上、UTF-8で72バイト以内で入力してください。半角英数字は72文字、日本語の多くは24文字が上限の目安です。</p></div><button class="button">パスワードを変更</button></form>
   </section>
+  <section class="mypage-card" th:if="${passkeysEnabled == true}">
+    <form data-passkeys="settings" th:action="@{/mypage/passkeys}" method="post">
+      <h2>パスキー</h2>
+      <p>登録できるのは1件です。新規登録で以前の鍵を置き換えます。メールアドレスやパスワードの変更後は再登録してください。</p>
+      <div class="form-group"><label for="passkey-password">現在のパスワード</label>
+        <input id="passkey-password" type="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button class="button" type="submit" value="register">パスキーを登録</button>
+      <button class="button" type="submit" value="remove">登録を解除</button>
+      <p role="status"></p>
+    </form>
+  </section>
   <!-- 削除ボタンで確認ダイアログを出し、同意した場合だけ現在のパスワードを付けて送信する。 -->
-  <section class="mypage-card danger-zone" id="delete-account"><div><p class="eyebrow">DANGER ZONE</p><h2>アカウント削除</h2><p class="muted">お気に入りや診断結果を含むすべてのデータが削除され、元に戻せません。</p></div><form th:action="@{/mypage/account/delete}" method="post" onsubmit="return confirm('アカウントを本当に削除しますか？');"><label for="deletePassword">確認のため現在のパスワードを入力</label><input id="deletePassword" name="currentPassword" type="password" autocomplete="current-password" required><button class="button danger-button">アカウントを削除</button></form></section>
+  <section class="mypage-card danger-zone" id="delete-account"><div><p class="eyebrow">DANGER ZONE</p><h2>アカウント削除</h2><p class="muted">お気に入りや診断結果を含むすべてのデータが削除され、元に戻せません。</p></div><form th:action="@{/mypage/account/delete}" method="post" id="delete-account-form"><label for="deletePassword">確認のため現在のパスワードを入力</label><input id="deletePassword" name="currentPassword" type="password" autocomplete="current-password" required><button class="button danger-button">アカウントを削除</button></form></section>
 </main>
 <!-- main.jsが開閉する画像編集画面。初期状態はhiddenで隠し、aria属性で対話画面であることを伝える。 -->
 <div class="image-editor" id="image-editor" hidden role="dialog" aria-modal="true" aria-labelledby="image-editor-title">
@@ -49,4 +61,5 @@
     </div>
   </div>
 </div>
-<footer><strong>20歳未満の飲酒は禁止されています。</strong><span>一升の出会い — 日本酒との新しい出会い</span></footer><script th:src="@{/js/main.js}"></script></body></html>
+<footer><strong>20歳未満の飲酒は禁止されています。</strong><span>一升の出会い — 日本酒との新しい出会い</span></footer><script th:src="@{/js/main.js}"></script><script th:if="${passkeysEnabled == true}" th:src="@{/js/passkeys.js}"></script>
+</body></html>

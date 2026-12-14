@@ -38,7 +38,8 @@ class AdminPairingTests {
 
     @Test void publishesInTheRightSectionsAndKeepsExistingGuides() throws Exception {
         mvc.perform(submit("SNACK", " " + name + " ", "<b>おつまみ</b>", ""))
-                .andExpect(redirectedUrl(PATH)).andExpect(flash().attribute("registeredCategory", "SNACK"));
+                .andExpect(redirectedUrl(PATH)).andExpect(flash().attributeExists("registeredId"))
+                .andExpect(flash().attribute("registeredCategory", "SNACK"));
         var result = mvc.perform(submit("VESSEL", name, "酒器の紹介", "https://example.org/cup"))
                 .andExpect(redirectedUrl(PATH)).andReturn();
         String success = mvc.perform(get(PATH).with(user("editor").roles("ADMIN")).flashAttrs(result.getFlashMap()))

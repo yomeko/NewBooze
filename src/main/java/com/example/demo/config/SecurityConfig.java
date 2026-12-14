@@ -1,5 +1,19 @@
 package com.example.demo.config;
 
+import java.nio.file.Path;
+import java.time.Clock;
+import com.example.demo.security.AdminAudit;
+import com.example.demo.security.AdminTotp;
+import com.example.demo.security.SecurityEvents;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.context.annotation.Bean;
@@ -27,7 +41,29 @@ import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
  */
 @Configuration
 @EnableWebSecurity
-public class SecurityConfig {
+public class SecurityConfig implements WebMvcConfigurer {
+    @Override public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new AdminAudit()).addPathPatterns("/admin", "/admin/**");
+    }
+
+    @Bean
+    AdminTotp adminTotp(@Value("${app.admin.totp-dir:./.admin-totp}") String directory) {
+        return new AdminTotp(Path.of(directory), Clock.systemUTC());
+    }
+
+    @Bean
+    SecurityEvents securityEvents(ObjectProvider<JavaMailSender> mail, @Value("${app.mail.from:}") String from,
+            @Value("${app.security.alert-to:}") String recipient) {
+        return new SecurityEvents(Clock.systemUTC(), mail.getIfAvailable(), from, recipient);
+    }
+
+    // コードをログやログイン後のセッションに残さない。
+    private static final class LoginCode implements org.springframework.security.core.CredentialsContainer {
+        private String value;
+        LoginCode(String value) { this.value = value; }
+        @Override public void eraseCredentials() { value = null; }
+    }
+
 
     private static final List<String> MEMBER_RETURN_PAGES = List.of(
             "/posts", "/ranking", "/pairings", "/goods", "/mypage", "/mypage/account", "/mypage/diagnosis-history");
@@ -55,17 +91,46 @@ public class SecurityConfig {
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationRateLimiter limiter,
-            UserRepository users, PasswordEncoder encoder) throws Exception {
+            UserRepository users, PasswordEncoder encoder, ObjectProvider<UserDetailsService> accounts,
+            AdminTotp totp, SecurityEvents events, @Value("${app.base-url:http://localhost:8080}") String baseUrl) throws Exception {
+        // HTTPS用設定では平文のまま認証処理やセッション作成に進ませない。
+        if ("https".equalsIgnoreCase(java.net.URI.create(baseUrl).getScheme())) {
+            http.addFilterBefore(new com.example.demo.security.HttpsOnlyFilter(),
+                    org.springframework.security.web.context.SecurityContextHolderFilter.class);
+        }
+        var dao = new DaoAuthenticationProvider(name -> accounts.getObject().loadUserByUsername(name));
+        dao.setPasswordEncoder(encoder);
+        var passwords = new ProviderManager(dao);
+        // ProviderManagerは認証成功時にdetailsも消去するので照合前にリクエストから取り出す。
+        http.authenticationManager(input -> {
+            String code = input.getDetails() instanceof LoginCode details ? details.value : null;
+            try {
+                var result = passwords.authenticate(input);
+                if (!(result.getPrincipal() instanceof CustomUserDetails user)
+                        || (user.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))
+                            && !totp.verify(user.getUserId(), code))) {
+                    throw new BadCredentialsException("ログインできません。");
+                }
+                return result;
+            } finally {
+                if (input.getDetails() instanceof LoginCode details) details.eraseCredentials();
+            }
+        });
         var requestCache = new HttpSessionRequestCache();
         // ログイン後に開く会員画面と銘柄詳細への復帰用GETだけをセッションに保持する。
         requestCache.setRequestMatcher(request -> "GET".equals(request.getMethod())
                 && isMemberPage(request.getContextPath(), request.getRequestURI()));
 
         http
-            .addFilterAfter(new AuthenticationRateLimitFilter(limiter), CsrfFilter.class)
+            .addFilterAfter(new AuthenticationRateLimitFilter(limiter, events), CsrfFilter.class)
             .addFilterBefore(new AccountSessionValidationFilter(users, encoder), AuthorizationFilter.class)
             .requestCache(cache -> cache.requestCache(requestCache))
-            .headers(headers -> headers.referrerPolicy(policy ->
+            .headers(headers -> headers
+                .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'; script-src 'self'; "
+                    + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
+                    + "img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; "
+                    + "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"))
+                .referrerPolicy(policy ->
                 policy.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
             .authorizeHttpRequests(auth -> auth
                 // サーバー内部のエラー表示を、ログイン画面への再転送で隠さない。
@@ -79,7 +144,7 @@ public class SecurityConfig {
                     "/about", "/privacy", "/external-transmission",
                     "/diagnosis/**", "/guest", "/guest/**",
                     // 未認証の会員も認証・再送を利用できるよう公開する。POSTのCSRF保護は維持する。
-                    "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/verify-email/resend",
+                    "/passkeys/options", "/passkeys/login", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/verify-email/resend",
                     "/css/**", "/js/**", "/images/**"
                 ).permitAll()
                 // お気に入り(S06)・マイページ(S08)はログイン必須
@@ -87,6 +152,7 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form
+                .authenticationDetailsSource(request -> new LoginCode(request.getParameter("adminCode")))
                 .loginPage("/login")           // 独自のログイン画面を使用
                 .loginProcessingUrl("/login")  // フォームのPOST先。Spring Securityが自動で処理する
                 .successHandler((request, response, authentication) -> {
@@ -94,6 +160,7 @@ public class SecurityConfig {
                     requestCache.removeRequest(request, response);
                     String contextPath = request.getContextPath();
                     var user = (CustomUserDetails) authentication.getPrincipal();
+                    events.login(user);
                     if (user.isTemporaryPassword()) {
                         response.sendRedirect(contextPath + "/mypage?passwordChangeRequired");
                     } else if (user.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
@@ -106,7 +173,10 @@ public class SecurityConfig {
                         response.sendRedirect(contextPath + "/");
                     }
                 })
-                .failureUrl("/login?error")
+                .failureHandler((request, response, error) -> {
+                    events.failed(request.getRemoteAddr(), request.getParameter("username"));
+                    response.sendRedirect(request.getContextPath() + "/login?error");
+                })
                 .permitAll()
             )
             .logout(logout -> logout

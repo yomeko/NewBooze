@@ -19,13 +19,23 @@ public class PairingService {
     public record Item(String category, String name, String description, String referenceUrl) {}
 
     @Transactional
-    public void register(AdminPairingForm form) {
+    public long register(AdminPairingForm form) {
         String url = SakePage.url(form.getReferenceUrl());
-        jdbc.update("""
-                INSERT INTO pairing_items (category, name, description, reference_url)
-                VALUES (?, ?, ?, ?)
-                """, form.getCategory(), form.getName().strip(), form.getDescription().strip(),
-                url.isEmpty() ? null : url);
+        var keys = new org.springframework.jdbc.support.GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            var statement = connection.prepareStatement("""
+                    INSERT INTO pairing_items (category, name, description, reference_url)
+                    VALUES (?, ?, ?, ?)
+                    """, java.sql.Statement.RETURN_GENERATED_KEYS);
+            statement.setString(1, form.getCategory());
+            statement.setString(2, form.getName().strip());
+            statement.setString(3, form.getDescription().strip());
+            statement.setString(4, url.isEmpty() ? null : url);
+            return statement;
+        }, keys);
+        Number id = keys.getKey();
+        if (id == null) throw new org.springframework.dao.DataRetrievalFailureException("登録IDを取得できません");
+        return id.longValue();
     }
 
     @Transactional(readOnly = true)

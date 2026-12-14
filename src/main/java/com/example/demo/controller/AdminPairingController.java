@@ -35,7 +35,7 @@ public class AdminPairingController {
                            BindingResult errors, RedirectAttributes redirect) {
         if (errors.hasErrors()) return VIEW;
         try {
-            pairings.register(form);
+            redirect.addFlashAttribute("registeredId", pairings.register(form));
         } catch (IllegalArgumentException ex) {
             errors.rejectValue("referenceUrl", "invalid", "https://で始まる有効なURLを入力してください");
         } catch (DuplicateKeyException ex) {

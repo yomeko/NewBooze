@@ -48,6 +48,15 @@ class MyPagePasswordTests {
                 mock(UserProfileImageRepository.class), mock(FavoriteRepository.class), mock(SakeRepository.class), verification);
     }
 
+    @Test void passwordChangeCannotInheritANewAdminRole() {
+        var principal = new CustomUserDetails(user);
+        user.setAdmin(true);
+        var redirect = new RedirectAttributesModelMap();
+        controller.updatePassword("current123", "newPassword123", principal, redirect);
+        assertThat(redirect.getFlashAttributes()).containsKey("error");
+        verify(users, never()).save(any());
+    }
+
     @AfterEach void clearAuthentication() {
         SecurityContextHolder.clearContext();
     }

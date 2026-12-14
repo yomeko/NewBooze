@@ -33,10 +33,13 @@ class AuthenticationSecurityChainTests {
     private AnnotationConfigWebApplicationContext context;
     private UserDetailsService accounts;
     private MockMvc mvc;
+    @org.junit.jupiter.api.io.TempDir java.nio.file.Path keys;
 
     @BeforeEach void setup() {
         context = new AnnotationConfigWebApplicationContext();
         context.setServletContext(new MockServletContext());
+        context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource(
+                "test", java.util.Map.of("app.admin.totp-dir", keys.toString())));
         context.register(SecurityConfig.class, TestConfiguration.class);
         context.refresh();
         accounts = context.getBean(UserDetailsService.class);
@@ -152,12 +155,28 @@ class AuthenticationSecurityChainTests {
     @Test void adminAndTemporaryPasswordDestinationsTakePrecedence() throws Exception {
         for (boolean temporaryPassword : new boolean[]{false, true}) {
             var account = prepareAccount(true, temporaryPassword);
+            byte[] key = new byte[20];
+            new java.security.SecureRandom().nextBytes(key);
+            java.nio.file.Files.write(keys.resolve("1.key"), java.util.Base64.getEncoder().encode(key));
+            java.nio.file.Files.deleteIfExists(keys.resolve("1.step"));
             var visit = mvc.perform(get("/posts")).andExpect(status().is3xxRedirection()).andReturn();
             var session = (MockHttpSession) visit.getRequest().getSession(false);
             mvc.perform(post("/login").session(session).with(csrf())
                     .param("username", account.getEmail()).param("password", PASSWORD))
+                    .andExpect(redirectedUrl("/login?error"));
+            String code = AdminTotp.generate(key, java.time.Instant.now().getEpochSecond() / 30);
+            mvc.perform(post("/login").session(session).with(csrf()).param("username", account.getEmail())
+                    .param("password", PASSWORD).param("adminCode", code))
                     .andExpect(redirectedUrl(temporaryPassword ? "/mypage?passwordChangeRequired" : "/admin"));
         }
+    }
+
+    @Test void securePageAddsStrictScriptPolicyAndFrameProtection() throws Exception {
+        mvc.perform(get("/admin").secure(true))
+                .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("script-src 'self';")))
+                .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("frame-ancestors 'none'")))
+                .andExpect(header().exists("Strict-Transport-Security"))
+                .andExpect(header().string("X-Frame-Options", "DENY"));
     }
 
     private User prepareAccount(boolean admin, boolean temporaryPassword) {

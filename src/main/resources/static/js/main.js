@@ -442,3 +442,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('pageshow', () => { submitted = false; leaving = false; render(); });
   render();
 });
+
+document.querySelector('#delete-account-form')?.addEventListener('submit', event => {
+  if (!window.confirm('アカウントを本当に削除しますか？')) event.preventDefault();
+});

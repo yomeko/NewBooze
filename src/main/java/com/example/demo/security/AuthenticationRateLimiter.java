@@ -89,8 +89,8 @@ public class AuthenticationRateLimiter {
             rules.add(new Rule(hash(action + ":account:" + login), 10, Duration.ofMinutes(5)));
         } else {
             int limit = switch (action) {
-                case "/signup", "/forgot-password" -> 5;
-                case "/reset-password", "/verify-email/resend" -> 10;
+                case "/signup", "/forgot-password", "/mypage/passkeys/options", "/mypage/passkeys/register", "/mypage/passkeys/remove" -> 5;
+                case "/reset-password", "/verify-email/resend", "/passkeys/options", "/passkeys/login" -> 10;
                 case "/verify-email" -> 20;
                 default -> 0;
             };
@@ -108,7 +108,7 @@ public class AuthenticationRateLimiter {
         return Math.max(1, (Duration.between(now, end).toMillis() + 999) / 1000);
     }
 
-    private static String hash(String value) {
+    static String hash(String value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(value.getBytes(StandardCharsets.UTF_8)));

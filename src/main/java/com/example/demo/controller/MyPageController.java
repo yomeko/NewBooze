@@ -288,6 +288,11 @@ public class MyPageController {
     public String updatePassword(@RequestParam String currentPassword, @RequestParam String newPassword,
             @AuthenticationPrincipal CustomUserDetails principal, RedirectAttributes redirect) {
         User user = users.findForProfileUpdateById(principal.getUserId()).orElseThrow();
+        if (user.isAdmin() != principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))
+                || !user.isEmailVerified() || !user.getEmail().equals(principal.getUsername())
+                || !user.getPasswordHash().equals(principal.getPassword())) {
+            return error(redirect, "アカウント情報が変更されました。もう一度ログインしてください");
+        }
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) return error(redirect, "現在のパスワードが違います");
         if (newPassword.length() < 8 || !Utf8InputLength.isAtMost(newPassword, 72))
             return error(redirect, "新しいパスワードは8文字以上、UTF-8で72バイト以内にしてください（半角英数字は72文字、日本語の多くは24文字が目安です）");

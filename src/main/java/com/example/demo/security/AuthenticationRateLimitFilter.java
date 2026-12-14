@@ -14,10 +14,18 @@ import org.springframework.web.util.UriUtils;
 public class AuthenticationRateLimitFilter extends OncePerRequestFilter {
     private static final Set<String> PATHS = Set.of("/login", "/signup", "/forgot-password",
             "/reset-password", "/verify-email", "/verify-email/resend",
-            "/guest/start", "/diagnosis/save-guest", "/diagnosis/result");
+            "/passkeys/options", "/passkeys/login", "/mypage/passkeys/options",
+            "/mypage/passkeys/register", "/mypage/passkeys/remove", "/guest/start", "/diagnosis/save-guest", "/diagnosis/result");
     private final AuthenticationRateLimiter limiter;
 
+    private final SecurityEvents events;
+
     public AuthenticationRateLimitFilter(AuthenticationRateLimiter limiter) {
+        this(limiter, null);
+    }
+
+    public AuthenticationRateLimitFilter(AuthenticationRateLimiter limiter, SecurityEvents events) {
+        this.events = events;
         this.limiter = limiter;
     }
 
@@ -41,6 +49,7 @@ public class AuthenticationRateLimitFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
+        if (events != null) events.alert("RATE_LIMIT");
         response.setStatus(429);
         response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
         response.setHeader("Cache-Control", "no-store");

@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class AdminTests {
     @Autowired MockMvc mvc;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.example.demo.security.AdminTotp totp;
     @Value("${app.product-images.require-approval:false}") boolean requireImageApproval;
     @Autowired UserRepository users;
     @Autowired SakeRepository sake;
@@ -55,6 +56,10 @@ class AdminTests {
         assertThat(admin.isAdmin()).isTrue();
         assertThat(encoder.matches(ADMIN_PASSWORD, admin.getPasswordHash())).isTrue();
         mvc.perform(post("/login").with(csrf()).param("username", admin.getEmail()).param("password", ADMIN_PASSWORD))
+                .andExpect(unauthenticated()).andExpect(redirectedUrl("/login?error"));
+        org.mockito.Mockito.when(totp.verify(admin.getId(), "123456")).thenReturn(true);
+        mvc.perform(post("/login").with(csrf()).param("username", admin.getEmail()).param("password", ADMIN_PASSWORD)
+                        .param("adminCode", "123456"))
                 .andExpect(authenticated().withRoles("USER", "ADMIN"))
                 .andExpect(redirectedUrl("/admin"));
         mvc.perform(get("/admin")).andExpect(status().is3xxRedirection());

@@ -1,0 +1,25 @@
+name: 依存ライブラリ検査
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 0 * * 1'
+  pull_request:
+    paths: ['build.gradle', 'settings.gradle', 'gradle/**', '.github/workflows/dependency-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: 認証処理のテストと実行用ライブラリ一覧の生成
+        run: ./gradlew -Ppasskeys test --tests 'com.example.demo.security.*' dependencyInventory
+      - name: OSVで既知の脆弱性を照合
+        run: python3 scripts/check-dependencies.py build/dependencies.tsv

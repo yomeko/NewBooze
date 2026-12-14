@@ -45,3 +45,8 @@ out/
 # SMTP設定保存時の一時ファイルとPython実行キャッシュ
 .smtp-config-*
 __pycache__/
+
+# 管理者認証鍵・監査ログ・暗号化バックアップ
+/.admin-totp/
+/security-logs/
+/backups/

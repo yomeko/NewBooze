@@ -1,14 +1,14 @@
 # 一升の出会い 内部設計書
 
-版数 第2.6版　更新日 2026年12月14日
+版数 第2.7版　更新日 2026年12月14日
 
-本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは30テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルと、おつまみ・酒器の1テーブルを追加した。
+本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは31テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルと、おつまみ・酒器と会員用パスキーを各1テーブル追加した。
 
 ## 1 文書の位置づけ
 
 ### 1.1 目的と対象
 
-要件定義書 第2.9版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第1.7版、DB設計は第0.4版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第3.0版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第1.8版、DB設計は第0.5版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
@@ -57,7 +57,7 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 
 ### 3.1 方針とテーブル一覧
 
-DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。作成SQLの30テーブルのうち、レビュー・詳細紹介・集計・ゲストの保存・会員の検索タグ、おつまみ・酒器などはJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
+DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。作成SQLの31テーブルのうち、レビュー・詳細紹介・集計・ゲストの保存・会員の検索タグ、おつまみ・酒器などはJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
 
 | テーブル | 主キー | 主な役割 |
 |---|---|---|
@@ -67,6 +67,7 @@ DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validate�
 | tags | id | 特徴名と分類 |
 | sake | id | brewery_id、sake_type_id、名称・地域・度数・価格・画像 |
 | sake_page_details | sake_id | 詳細紹介のdetail_json |
+| user_passkeys | user_id | 会員用パスキーの公開鍵、署名カウンター |
 | pairing_items | id | 会員向けのおつまみ・酒器の紹介 |
 | diagnosis_questions | id | 設問と表示順 |
 | diagnosis_choices | id | question_idと選択肢文 |
@@ -89,7 +90,7 @@ DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validate�
 
 sakeは任意のbreweriesと必須のsake_typesを参照する。sake_tagsとchoice_tagsが共通tagsを介して銘柄と回答を比較する。会員の診断はsessionsからanswersへ、嗜好はuser_preferencesへ保存する。レビューは星1〜5のCHECKと複合主キーを使う。同じ投稿への同じユーザーの通報は一意制約を持つ。
 
-sake_page_detailsはsakeと最大1対1で、sake_idはBIGINT UNSIGNEDの主キー・外部キー、detail_jsonはLONGTEXT NOT NULL。銘柄削除時はCASCADE。analytics_sake_clicksはsake、analytics_tag_clicksはsakeとtagsを参照し、親削除時はCASCADEとする。現在のsake_tagsへ外部キーを付けず、タグの付け替え後も計測時点の組み合わせを保持する。全DDLの外部キーは36本。カラム・索引・削除規則の詳細はDB_DESIGN.mdを参照する。
+sake_page_detailsはsakeと最大1対1で、sake_idはBIGINT UNSIGNEDの主キー・外部キー、detail_jsonはLONGTEXT NOT NULL。銘柄削除時はCASCADE。analytics_sake_clicksはsake、analytics_tag_clicksはsakeとtagsを参照し、親削除時はCASCADEとする。現在のsake_tagsへ外部キーを付けず、タグの付け替え後も計測時点の組み合わせを保持する。全DDLの外部キーは37本。カラム・索引・削除規則の詳細はDB_DESIGN.mdを参照する。
 
 ### 3.3 保存ルール
 
@@ -146,6 +147,8 @@ ProductImagePublicationServiceはDBの画像URLを検証し、HTTPSまたは商�
 
 ### 5.2 認証と本人の情報
 
+AdminTotpは30秒ごとのTOTPを前後1区間まで照合し、使用済み時刻を管理者ごとに保存する。AdminAuditは管理画面の操作・対象・結果を記録する。SecurityEventsは5分間に同じIPまたはIDで5回の認証失敗を検知すると警告する。HTTPS設定では平文を拒否する。パスキー版では /passkeys/options・login と /mypage/passkeys/options・register・remove をPOSTで処理する。チャレンジは120秒以内に一度だけ使える。
+
 AuthControllerはメールアドレスを検証し、未認証レコードとトークンの保存、SMTP送信をServiceの同一トランザクションで行う。送信失敗時はロールバックする。この段階ではログインに使えるパスワードは保存しない。メールを受信した利用者が認証画面で表示名と8文字以上・UTF-8で72バイト以内のパスワードを入力し、行ロック下でBCryptハッシュを保存する。入力不正は認証画面に理由を表示する。
 
 認証トークンはSecureRandomの32バイトから作成する。DBにはトークンのハッシュと用途、有効期限、送信日時を保存する。有効期間は24時間で、GET /verify-email?token=は確認画面を表示する。CSRF保護付きPOST /verify-emailで行ロック下に未使用・期限内を確認する。新方式の新規登録では表示名とパスワードを確定する。メール変更と用途の記録がない旧方式の認証待ちでは、現在のパスワードを照合して既存ハッシュを維持する。認証後は使用済みのトークンを消去し、ログイン画面へ案内する。
@@ -182,6 +185,8 @@ AuthenticationRateLimitFilterはCSRF確認後、認証・SMTP送信より前に�
 
 | POSTのURL | 制限単位と回数 |
 |---|---|
+| パスキーの認証 | IPごと各10回／15分 |
+| パスキーの管理 | IPごと各5回／15分 |
 | /login | IPごと20回／5分、ログインIDごと10回／5分の両方 |
 | /signup、/forgot-password | URL・IPごと5回／15分 |
 | /reset-password、/verify-email/resend | URL・IPごと10回／15分 |
@@ -237,6 +242,8 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | GET | /diagnosis | 診断設問 |
 | POST | /diagnosis/result | 回答を集計・会員分を保存しGETへ移動 |
 | GET | /diagnosis/result | セッション内の結果をresultIdで表示 |
+| POST | /passkeys/options、/passkeys/login | 対応版で認証開始・確定 |
+| POST | /mypage/passkeys/options、/mypage/passkeys/register、/mypage/passkeys/remove | 一般会員の鍵の登録開始・確定・削除 |
 | GETとPOST | /login | フォームとSpring Security認証 |
 | GETとPOST | /signup | 会員登録と確認メール案内 |
 | GET | /verify-email | tokenを検証し確認画面を表示、未消費 |
@@ -363,6 +370,8 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 
 
 ## 9 改版履歴
+
+2026年12月14日　第2.7版　管理者の二要素認証、監査・通知、一般会員の任意のパスキー対応を反映。
 
 2026年12月14日　第2.6版　おつまみ・酒器の登録処理と会員向け表示、登録URL、保存先を追加。
 

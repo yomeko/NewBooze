@@ -78,3 +78,24 @@ dependencyManagement {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+// 既存DBでも通常起動を維持する。パスキー対応版は -Ppasskeys で組み立てる。
+if (providers.gradleProperty('passkeys').isPresent()) {
+    sourceSets.main.java.srcDir('src/passkeys/java')
+    dependencies {
+        implementation 'com.yubico:webauthn-server-core:2.10.1'
+    }
+}
+
+tasks.register('dependencyInventory') {
+    def inventory = layout.buildDirectory.file('dependencies.tsv')
+    outputs.file(inventory)
+    outputs.upToDateWhen { false }
+    doLast {
+        def modules = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.collect {
+            def id = it.moduleVersion.id
+            "${id.group}:${id.name}\t${id.version}"
+        }
+        inventory.get().asFile.setText(modules.unique().sort().join('\n') + '\n', 'UTF-8')
+    }
+}
