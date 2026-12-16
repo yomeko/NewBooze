@@ -11,6 +11,19 @@ class GuestAccessTests {
     private static final String TOKEN = "A".repeat(43);
 
     @Test
+    void countsOnlyEligibleStartsWhenMeasurementIsEnabled() {
+        for (boolean enabled : new boolean[]{true, false}) {
+            for (boolean eligible : new boolean[]{true, false}) {
+                var store = org.mockito.Mockito.mock(com.example.demo.repository.GuestRepository.class);
+                var service = new GuestService(store, new tools.jackson.databind.ObjectMapper(), enabled);
+                String token = service.start(null, eligible);
+                org.mockito.Mockito.verify(store).create(org.mockito.Mockito.eq(GuestAccess.fingerprint(token)),
+                        org.mockito.Mockito.any(), org.mockito.Mockito.eq(enabled && eligible));
+            }
+        }
+    }
+
+    @Test
     void acceptsOneWellFormedCookieAndRejectsMalformedOrConflictingCookies() {
         var request = new MockHttpServletRequest();
         assertThat(GuestAccess.token(request)).isNull();

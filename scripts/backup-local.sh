@@ -13,7 +13,7 @@ temp=$(mktemp "$BACKUP_DIR/.pending.XXXXXXXX")
 trap 'rm -f "$temp"' EXIT
 for attempt in 1 2 3; do
     if "$dump" --defaults-file="$BACKUP_CNF" --protocol=socket --socket="$BACKUP_SOCKET" \
-        --single-transaction --quick --hex-blob --skip-lock-tables --skip-comments issho_no_deai \
+        --single-transaction --quick --hex-blob --skip-lock-tables --skip-add-drop-table --skip-comments issho_no_deai \
         | gzip -c | "$openssl" cms -encrypt -binary -aes-256-gcm -outform DER -stream \
             -out "$temp" "$BACKUP_CERT"; then
         target="$BACKUP_DIR/issho_no_deai-$(date -u +%Y%m%dT%H%M%SZ)-$$.sql.gz.cms"

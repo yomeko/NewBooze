@@ -34,6 +34,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class DrinkPostIntegrationTests {
+    @org.junit.jupiter.api.io.TempDir static java.nio.file.Path keys;
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void configureKeys(org.springframework.test.context.DynamicPropertyRegistry properties) {
+        properties.add("app.admin.totp-dir", () -> keys.toString());
+    }
+
     private static final String PASSWORD = "drink-post-test-password";
     private static final AtomicInteger CLIENT_SEQUENCE = new AtomicInteger(100);
 
@@ -172,6 +179,26 @@ class DrinkPostIntegrationTests {
         assertThat(reportCount(postId)).isZero();
     }
 
+    @Test void withdrawalRequiresCsrfAndPasswordAndRemovesOnlyTheAuthorsData() throws Exception {
+        var author = signIn(false);
+        var reader = signIn(false);
+        long id = createPost(author, "退会確認");
+        report(reader, id, "SPAM");
+        String url = "/mypage/account/delete";
+        mvc.perform(post(url).session(author.session()).param("currentPassword", PASSWORD))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(url).session(author.session()).with(csrf()).param("currentPassword", "wrong"))
+                .andExpect(redirectedUrl("/mypage/account"));
+        assertThat(postCount(id)).isOne();
+        mvc.perform(post(url).session(author.session()).with(csrf()).param("currentPassword", PASSWORD))
+                .andExpect(redirectedUrl("/login?deleted"));
+        assertThat(author.session().isInvalid()).isTrue();
+        assertThat(users.existsById(author.user().getId())).isFalse();
+        assertThat(users.existsById(reader.user().getId())).isTrue();
+        assertThat(postCount(id)).isZero();
+        assertThat(reportCount(id)).isZero();
+    }
+
     private Account signIn(boolean admin) throws Exception {
         var user = new User();
         UUID id = UUID.randomUUID();
@@ -183,7 +210,8 @@ class DrinkPostIntegrationTests {
         user = users.saveAndFlush(user);
         testUserIds.add(user.getId());
         String ip = "198.51.100." + CLIENT_SEQUENCE.incrementAndGet();
-        var login = mvc.perform(post("/login").with(request -> { request.setRemoteAddr(ip); return request; })
+        String code = admin ? com.example.demo.security.TestAdminCode.enroll(keys, user.getId()) : "";
+        var login = mvc.perform(post("/login").param("adminCode", code).with(request -> { request.setRemoteAddr(ip); return request; })
                 .with(csrf()).param("username", user.getEmail()).param("password", PASSWORD))
                 .andExpect(authenticated().withUsername(user.getEmail())).andReturn();
         return new Account(user, (MockHttpSession) login.getRequest().getSession(false));
