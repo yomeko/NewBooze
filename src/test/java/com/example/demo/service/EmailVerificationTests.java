@@ -15,11 +15,14 @@ import java.util.HexFormat;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class EmailVerificationTests {
@@ -57,9 +60,41 @@ class EmailVerificationTests {
         verify(mail).send(message.capture());
         assertThat(message.getValue().getTo()).containsExactly(pending.getEmail());
         String token = message.getValue().getText().split("token=")[1].split("\n")[0];
-        assertThat(token).startsWith("signup_").hasSize(50);
+        assertThat(token).matches("signup_[A-Za-z0-9_-]{43}");
         assertThat(registered.getEmailVerificationHash()).isEqualTo(signupHash(token));
         assertThat(registered.getEmailVerificationExpiresAt()).isAfter(LocalDateTime.now(clock).plusHours(23));
+    }
+
+    @Test void addressChangeHashesTheWholePrefixedTokenAndReplacesOnlyTheFirstDigit() throws Exception {
+        when(users.findForProfileUpdateById(pending.getId())).thenReturn(Optional.of(pending));
+        service.updateProfile(pending.getId(), pending.getName(), "new@example.test");
+        var message = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail).send(message.capture());
+        String token = message.getValue().getText().split("token=")[1].split("\n")[0];
+        assertThat(token).matches("change_[A-Za-z0-9_-]{43}");
+        assertThat(pending.getEmailVerificationHash()).isEqualTo("g" + digest(token).substring(1));
+    }
+
+    // 変更前の保存値を固定し、発行側と照合側が同時に変わっても互換性の破損を検出する。
+    @ParameterizedTest
+    @CsvSource({
+            "'', 0f007385b6f9d4b7eeb2748605afe1a984a0a3bfa3f014d09e2a784ce9e5cd1a",
+            "change_, g6ea1c6b81b896fea74b44a062d08c350ab29d5c913ef56d056ea1b7b1bc6c57"
+    })
+    void existingLinksRequireTheCurrentPasswordAndWorkOnlyOnce(String prefix, String storedHash) {
+        String token = prefix + "A".repeat(43);
+        String passwordHash = new BCryptPasswordEncoder(4).encode("current-password");
+        pending.setPasswordHash(passwordHash);
+        pending.setEmailVerificationHash(storedHash);
+        pending.setEmailVerificationExpiresAt(LocalDateTime.now(clock).plusMinutes(1));
+        when(users.findByEmailVerificationHash(storedHash)).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> service.verify(token, "", "wrong-password", ""))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(service.verify(token, "", "current-password", "")).isTrue();
+        assertThat(pending.getPasswordHash()).isEqualTo(passwordHash);
+        assertThat(pending.getEmailVerificationHash()).isNull();
+        assertThat(service.verify(token, "", "current-password", "")).isFalse();
     }
 
     @Test void confirmationIsSingleUseAndEnablesLogin() throws Exception {
@@ -171,8 +206,11 @@ class EmailVerificationTests {
     }
 
     private String signupHash(String token) throws Exception {
-        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+        return "h" + digest(token).substring(1);
+    }
+
+    private String digest(String token) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(token.getBytes(StandardCharsets.UTF_8)));
-        return "h" + hash.substring(1);
     }
 }

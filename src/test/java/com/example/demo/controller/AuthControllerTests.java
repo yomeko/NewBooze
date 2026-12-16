@@ -24,6 +24,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 import org.thymeleaf.spring6.SpringTemplateEngine;
@@ -68,6 +69,33 @@ class AuthControllerTests {
         SecurityContextHolder.clearContext();
     }
 
+    private ResultMatcher sensitiveHeaders() {
+        return result -> {
+            header().string("Cache-Control", "no-store").match(result);
+            header().string("Referrer-Policy", "no-referrer").match(result);
+        };
+    }
+
+    @Test void verificationAndResendProtectTheTokenAndKeepTheTrimmedAddressInFlash() throws Exception {
+        mvc.perform(get("/verify-email").param("token", TOKEN))
+                .andExpect(status().isOk()).andExpect(sensitiveHeaders());
+        mvc.perform(post("/verify-email/resend").param("email", "  User@example.test  "))
+                .andExpect(redirectedUrl("/verify-email")).andExpect(sensitiveHeaders())
+                .andExpect(flash().attribute("resendEmail", "User@example.test"))
+                .andExpect(flash().attribute("sent", true));
+        verify(users).findForVerificationByEmail("User@example.test");
+    }
+
+    @Test void invalidResendShowsTheTrimmedInputButSuppressesOversizedValues() throws Exception {
+        mvc.perform(post("/verify-email/resend").param("email", "  invalid  "))
+                .andExpect(redirectedUrl("/verify-email")).andExpect(sensitiveHeaders())
+                .andExpect(flash().attribute("resendEmail", "invalid")).andExpect(flash().attributeExists("error"));
+        mvc.perform(post("/verify-email/resend").param("email", "x".repeat(252) + "@a.b"))
+                .andExpect(redirectedUrl("/verify-email")).andExpect(sensitiveHeaders())
+                .andExpect(flash().attribute("resendEmail", "")).andExpect(flash().attributeExists("error"));
+        verifyNoInteractions(users);
+    }
+
     @Test void signupRequestsOnlyAnEmailAndLinksToPrivacyBeforeRegistration() throws Exception {
         String html = mvc.perform(get("/signup")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -110,7 +138,7 @@ class AuthControllerTests {
         User user = pendingUser();
         mvc.perform(post("/verify-email").param("token", TOKEN).param("name", "登録テスト")
                         .param("password", password).param("confirmPassword", password))
-                .andExpect(status().isOk()).andExpect(model().attribute("verified", true));
+                .andExpect(status().isOk()).andExpect(sensitiveHeaders()).andExpect(model().attribute("verified", true));
         assertThat(user.getName()).isEqualTo("登録テスト");
         assertThat(user.isEmailVerified()).isTrue();
         assertThat(encoder.matches(password, user.getPasswordHash())).isTrue();

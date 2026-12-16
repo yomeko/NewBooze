@@ -1,17 +1,12 @@
 package com.example.demo.service;
 
+import com.example.demo.config.AppBaseUrl;
 import com.example.demo.entity.User;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.security.OneTimeTokenSupport;
 import com.example.demo.validation.Utf8InputLength;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Base64;
-import java.util.HexFormat;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -30,7 +25,6 @@ public class PasswordResetService {
     private final String from;
     private final String baseUrl;
     private final Clock clock;
-    private final SecureRandom random = new SecureRandom();
 
     @Autowired
     public PasswordResetService(UserRepository users, PasswordEncoder encoder, JavaMailSender mail,
@@ -45,15 +39,7 @@ public class PasswordResetService {
         this.mail = mail;
         this.from = from;
         this.clock = clock;
-        URI uri = URI.create(baseUrl);
-        boolean local = "localhost".equals(uri.getHost()) || "127.0.0.1".equals(uri.getHost())
-                || "[::1]".equals(uri.getHost());
-        if (uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null
-                || uri.getFragment() != null || !("https".equals(uri.getScheme())
-                || (local && "http".equals(uri.getScheme())))) {
-            throw new IllegalArgumentException("app.base-urlにはHTTPSの公開URL、またはlocalhostの開発URLを指定してください");
-        }
-        this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.baseUrl = AppBaseUrl.normalize(baseUrl);
     }
 
     /** 未登録・未認証・60秒未満は送らない。要求だけで現在のパスワードを変えない。 */
@@ -67,10 +53,8 @@ public class PasswordResetService {
     }
 
     private void send(User user, LocalDateTime now) {
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        user.setPasswordResetHash(hash(token));
+        String token = OneTimeTokenSupport.newUrlToken();
+        user.setPasswordResetHash(OneTimeTokenSupport.sha256Hex(token));
         user.setPasswordResetExpiresAt(now.plusMinutes(30));
         user.setPasswordResetSentAt(now);
         // DB制約の確認後に送信する。SMTP例外はトランザクション全体を戻す。
@@ -93,7 +77,7 @@ public class PasswordResetService {
             throw new IllegalArgumentException(PASSWORD_REQUIREMENTS);
         }
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) return false;
-        String tokenHash = hash(token);
+        String tokenHash = OneTimeTokenSupport.sha256Hex(token);
         // 消費時に変更するハッシュ索引をロックせず、会員を主キーでロックしてから状態を読み直す。
         var candidate = users.findIdByPasswordResetHash(tokenHash).flatMap(users::findForProfileUpdateById);
         if (candidate.isEmpty()) return false;
@@ -106,14 +90,5 @@ public class PasswordResetService {
         user.clearPasswordResetToken();
         users.saveAndFlush(user);
         return true;
-    }
-
-    private static String hash(String token) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 }
