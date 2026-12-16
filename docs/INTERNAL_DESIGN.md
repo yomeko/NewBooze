@@ -1,18 +1,22 @@
 # 一升の出会い 内部設計書
 
-版数 第2.7版　更新日 2026年12月14日
+版数 第2.8版　更新日 2026年12月16日
 
 本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは31テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルと、おつまみ・酒器と会員用パスキーを各1テーブル追加した。
+
+確認基準日：2026年12月16日。GitHubのmaster（edd2875）と同一内容のローカルコード、画面テンプレート、ビルド設定、作成SQL・差分SQLを照合した。今回の改版は文書の同期であり、実DBの列・索引・件数、SMTP実送信、公開環境、管理者の認証アプリ登録、パスキーのビルド・実機認証、バックアップ定期実行は再確認していない。過去の検証結果は実施日を付けて区別する。
 
 ## 1 文書の位置づけ
 
 ### 1.1 目的と対象
 
-要件定義書 第3.0版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第1.8版、DB設計は第0.5版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第3.1版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第1.9版、DB設計は第0.6版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
 新野が実装、原が発表資料、濵田が資料・収集・調査、池田が進捗管理、出田がデザインを担当する。開発期間は9月から1月末。変更時はコード、DDL、要件定義書、DB設計書を同時に見直す。実DBの過去照合結果と今回のソース確認を区別する。
+
+参照資料：DOCUMENT_INDEX.md、REQUIREMENTS.md、DB_DESIGN.md、BEGINNER_DISCOVERY.md、ANALYTICS.md、data/create_issho_no_deai.sql、data/analytics_schema.sql、data/SAKE_PAGES.md、data/SAKE_IMAGES.md、data/catalog-publication-audit.csv、docs/admin.md、docs/SECURITY.md、docs/PUBLICATION.md、docs/REVIEW_CYCLES_20261207.md。
 
 ## 2 システム構成
 
@@ -43,15 +47,17 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 | パッケージ | 主なクラスと役割 |
 |---|---|
 | com.example.demo | IsshoNoDeaiApplication |
-| controller | Home、Gacha、SakeSearch、Diagnosis、Auth、MyPage、Admin等のController |
-| service | SakeCatalog、SakeDiscovery、SakePage、SakeInteraction、ProductImagePublication、会員登録・メール認証、PasswordReset、Analytics等のService、AnalyticsRequestPolicy |
-| repository | Spring Data JPA Repository 17クラスとJdbcTemplateのAnalyticsRepository |
+| controller | Home、Gacha、SakeSearch、Diagnosis、Auth、MyPage、Guest、GuestFunnel、Admin、AdminPairing等 |
+| service | SakeCatalog、SakeDiscovery、SakePage、SakeInteraction、ProductImagePublication、EmailVerification、PasswordReset、Analytics、Guest、SearchRecommendation、Pairing、CatalogMedia等 |
+| repository | Spring Data JPA Repository 17クラスとJdbcTemplateのAnalyticsRepository、GuestRepository、MemberSearchInterestRepository |
 | entity | JPA Entity 17クラスと複合IDクラス |
 | model | 表示用Sake、詳細紹介SakePage、旧診断モデル |
 | dto | SakePageDto、診断表示、入力フォーム、TastePresentation、日別PVのPageViewChart |
-| security | CustomUserDetails、CustomUserDetailsService、AccountSessionValidationFilter、AuthenticationRateLimiterとFilter |
+| security | CustomUserDetails、CustomUserDetailsService、AccountSessionValidationFilter、AuthenticationRateLimiterとFilter、AdminTotp、AdminAudit、SecurityEvents、HttpsOnlyFilter |
 | validation | Utf8InputLength、Utf8ByteLength、BoundedImageDecoder等の入力検証 |
-| config | SecurityConfig、AdminAccountInitializer、PublicationInformation、PageViewAnalyticsConfig |
+| config | SecurityConfig、AdminAccountInitializer、PublicationInformation、PageViewAnalyticsConfig、GuestMaintenanceConfig |
+
+src/passkeys/javaのPasskeyController、MemberCredentials、PasskeyViewは-Ppasskeys指定時だけ追加する。Yubico WebAuthn Server Core 2.10.1もこの構成だけに追加し、通常ビルドには含めない。
 
 ## 3 データベース設計
 
@@ -85,6 +91,13 @@ DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validate�
 | analytics_sake_clicks | sake_id | 銘柄別の公式サイト遷移数 |
 | analytics_tag_clicks | tag_idとsake_id | 計測時点のタグ・銘柄別の遷移数 |
 | analytics_page_views | view_dateとpage_path | 日本時間の日付・ページパス別PV |
+| guest_sessions | id | ゲスト照合用ハッシュ、期限、集計の状態 |
+| guest_diagnoses | id | 診断日時、選択肢とタグ得点のスナップショット |
+| guest_favorites | guest_idとsake_id | ゲストの保存銘柄 |
+| guest_search_interests | guest_idとtag_id | ゲストの明示検索タグと最終日 |
+| guest_signup_links | user_id | 登録開始ブラウザと認証待ち会員の対応 |
+| guest_funnel_daily | started_on | 利用開始日別の集計 |
+| member_search_interests | user_idとtag_id | 会員の明示検索タグと最終日 |
 
 ### 3.2 関係と制約
 
@@ -107,7 +120,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 | 画面とテンプレート | 主要内容 |
 |---|---|
 | ホーム home.html | 診断・検索、3トピック、NEWS（お知らせがない場合は空表示）、ガイド導線、ランダム1件と類似メジャー1件 |
-| お酒ガチャ gacha.html | 既存抽選・比較・出典、最大10回分の一時保持、再抽選と用語の開閉、ホームへの戻り先 |
+| お酒ガチャ gacha.html | 既存抽選・比較・出典、抽選前画面、会員別抽選、最大10回分保持、上部の再抽選、鏡開きと演出設定、用語の開閉 |
 | ガイド guide.html | 6段階の目次・本文・次の段階・出典、銘柄と元画面への戻り先 |
 | 検索 search.html | 現在の検索条件の表示・保持、条件解除、6件のページング |
 | 商品 detail.html | 基本情報と容量別価格、紹介、タグ、購入先、レビューとお気に入り |
@@ -129,7 +142,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 
 スマートフォン用の非表示・ドロップダウン指定は.site-header .main-navに限定する。検索のページ送りは現在ページと次の5ページまでの最大6番号と前後の移動リンクを1行で表示する。末尾は残りの番号だけを表示し、幅が足りない場合はボタンの余白を保って横スクロールできる。現在ページにaria-currentを付ける。設定画面のマイページに戻るリンクも全幅で表示する。
 
-home.jsは3記事を左右・ドット・キー・スワイプで切り替える。JavaScript有効時は初期記事を無作為に選び、手動で開始する。再生操作で7秒間隔になり、動きを減らす設定では自動を停止する。sake-comparisonは香り・甘さ・飲み口を文字で示す。未登録は未確認とし、比較用の棒は使わない。検索では紹介と写真を開閉欄へ置く。検索・診断の複数操作カードは全面詳細リンクの疑似要素を解除し、個別リンクのフォーカス枠と保存・紹介欄の操作を保つ。検索カードは幅に応じて3・2・1列とし、詳細条件はdetailsで開閉する。SakePageService.pricesForIdsは紹介JSONをID指定で一括取得する。SakePriceComparisonの720ml価格を表示・価格帯・価格順に共用し、比較不能の件数もSakePageDtoへ渡す。SakeSearchQueryは許可した検索条件とfrom=diagnosis、UUID形式のresultIdだけを引き継ぎ、任意URLを戻り先に使わない。GuestControllerは初回保存の確認フォームとPOST後の遷移にも同じ条件を渡す。
+home.jsは3記事を左右・ドット・キー・スワイプで切り替える。JavaScript有効時は初期記事を無作為に選び、手動で開始する。再生操作で7秒間隔になり、動きを減らす設定では自動を停止する。sake-comparisonは香り・甘さ・飲み口を文字で示す。未登録は未確認とし、比較用の棒は使わない。検索では紹介だけを開閉欄に置き、写真は開閉にかかわらず表示する。検索・診断の複数操作カードは全面詳細リンクの疑似要素を解除し、個別リンクのフォーカス枠と保存・紹介欄の操作を保つ。検索カードは幅に応じて3・2・1列とし、詳細条件はdetailsで開閉する。SakePageService.pricesForIdsは紹介JSONをID指定で一括取得する。SakePriceComparisonの720ml価格を表示・価格帯・価格順に共用し、比較不能の件数もSakePageDtoへ渡す。SakeSearchQueryは許可した検索条件とfrom=diagnosis、UUID形式のresultIdだけを引き継ぎ、任意URLを戻り先に使わない。GuestControllerは初回保存の確認フォームとPOST後の遷移にも同じ条件を渡す。
 
 ## 5 クラスと保存処理
 
@@ -145,9 +158,15 @@ ProductImagePublicationServiceはDBの画像URLを検証し、HTTPSまたは商�
 
 2026年10月21日の商品情報確認では、作成SQLの獺祭 純米大吟醸45を15%へ訂正し、既存DB向けcatalog_publication_corrections.sqlに旧値・名称・産地を限定する更新を用意する。sake-pages.jsonには出羽桜 桜花吟醸の720ml・税込1771円と公式URL、八海山 特別本醸造の公式URLを反映する。商品・容量・販売時期を特定できない参考価格は変更しない。DB保存済みの詳細JSONが優先されるため、ファイル更新だけで実DBの表示が変更済みとは扱わない。10銘柄の根拠と未確認事項はcatalog-publication-audit.csv、今回の実DB適用と検証結果はPUBLICATION.mdを参照する。
 
+CatalogMediaはcatalog-media.tsvの銘柄名・産地をキーにし、酒蔵名がある場合はそれも一致する行を採用する。酒蔵名がない場合は候補が1件の場合だけ補完する。SakeCatalogServiceは安全なDB画像URLを優先し、なければ同台帳の画像をProductImagePublicationServiceで検証して表示する。詳細画面には別の有効な台帳画像を代替URLとして渡す。SakeSearchControllerは正のタグをscore降順・同点は名称順で渡し、detail.htmlは紹介文・写真の後にタグ検索リンクを置く。
+
+SakePageService.purchaseLinkForは、詳細JSONの公式購入先、sakeの任意のpurchase_url列、説明文の購入先リンク、CatalogMediaの購入先、詳細JSONの公式URLの順に解決する。purchase_urlはインポート環境にある場合だけ使用する互換経路で、標準作成SQLの必須列にはしない。転送ボタンはSakeOutboundControllerを通り、説明文リンクは直接開く。
+
 ### 5.2 認証と本人の情報
 
-AdminTotpは30秒ごとのTOTPを前後1区間まで照合し、使用済み時刻を管理者ごとに保存する。AdminAuditは管理画面の操作・対象・結果を記録する。SecurityEventsは5分間に同じIPまたはIDで5回の認証失敗を検知すると警告する。HTTPS設定では平文を拒否する。パスキー版では /passkeys/options・login と /mypage/passkeys/options・register・remove をPOSTで処理する。チャレンジは120秒以内に一度だけ使える。
+AdminTotpはSHA-1・30秒・6桁のTOTPを前後1区間まで照合する。ADMIN_TOTP_DIR（既定./.admin-totp）の管理者ID別.keyと.stepを使い、鍵ファイルの読み取りとファイルロック・使用済み時刻の原子的保存ができなければ拒否する。AdminAuditは/admin配下の操作・対象・結果を記録する。SecurityEventsは5分間に同じIPまたはIDで5回の認証失敗を検知して警告し、回数超過も通知対象とする。通知先とSMTPが設定済みなら非同期送信し、通知の間隔は全体で5分以上とする。監査ログはSECURITY_LOG_DIR配下に保持し、入力内容や認証情報を出さない。app.base-urlがHTTPSの場合はHttpsOnlyFilterで平文を拒否する。CSPはscript-srcをselfに制限する。
+
+パスキー追加構成ではPOST /passkeys/options・loginとPOST /mypage/passkeys/options・register・removeを使う。登録・解除は現在のパスワードを再照合し、認証済み・仮パスワードでない一般会員に限定する。登録・認証のチャレンジはHTTPセッションに120秒、一度限りで保持し、RP ID・origin・署名・端末の本人確認を検証する。MemberCredentialsはuser_passkeysをJDBCで扱い、最大1件の鍵を置き換える。account_versionは会員のパスワードハッシュとメールアドレスから作るSHA-256で、変更後の古い鍵を拒否する。認証成功時は署名カウンターを更新し、HTTPセッションとCSRF状態を更新する。HTTPSまたはhttp://localhostと対応ブラウザが必要。
 
 AuthControllerはメールアドレスを検証し、未認証レコードとトークンの保存、SMTP送信をServiceの同一トランザクションで行う。送信失敗時はロールバックする。この段階ではログインに使えるパスワードは保存しない。メールを受信した利用者が認証画面で表示名と8文字以上・UTF-8で72バイト以内のパスワードを入力し、行ロック下でBCryptハッシュを保存する。入力不正は認証画面に理由を表示する。
 
@@ -206,7 +225,7 @@ about、contact、privacy、external-transmissionは認証不要の専用ペー�
 
 ### 5.6 公式リンクの人気と閲覧数
 
-SakeOutboundControllerはGET /sake/{id}/outbound/officialで公式URL、/purchaseで最初の公式購入先または公式URLをサーバー側で解決する。存在しない銘柄・未登録の遷移先は404とし、利用者から任意の転送先URLを受け付けない。302にCache-Control: no-storeを付け、次回のクリックがアプリを通らずキャッシュで転送されるのを防ぐ。
+SakeOutboundControllerはGET /sake/{id}/outbound/officialで公式URL、/purchaseでSakePageService.purchaseLinkForが解決した購入先をサーバー側で使う。存在しない銘柄・未登録の遷移先は404とし、利用者から任意の転送先URLを受け付けない。302にCache-Control: no-storeを付け、次回のクリックがアプリを通らずキャッシュで転送されるのを防ぐ。紹介文内で直接開く外部リンクはこの計測経路に含めない。
 
 AnalyticsService.recordOfficialClickは@Transactionalで銘柄と、その時点のsake_tags.score > 0の各タグへ1件ずつ加算する。タグの重みは件数に掛けない。AnalyticsRepositoryは加算付きupsertを使用するため、同時アクセスで読取後の上書きによる件数欠落を避ける。現在のタグ対応へ結び直さず記録済みのタグ・銘柄で集計し、DBのORDER BYとLIMIT、タグ別のROW_NUMBERで上位10件・各タグ上位5件に絞る。同数は銘柄IDの昇順とする。
 
@@ -225,7 +244,7 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | メソッド | URL | 処理 |
 |---|---|---|
 | GET | / | HomeControllerのランダム比較 |
-| GET | /gacha | GachaControllerの専用画面、匿名で閲覧・再抽選、結果を一時保持 |
+| GET | /gacha | drawなしは抽選前、UUID形式のdrawは会員・匿名を区別して抽選結果を最大10件保持 |
 | POST | /search | 明示したタグ検索を記録し、条件付きGETへ移動 |
 | GET | /guest | このブラウザの記録、保存開始の案内 |
 | POST | /guest/start | ブラウザ保存を開始し指定画面へ移動 |
@@ -236,14 +255,13 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | GET | /search | keyword、name、type、taste、priceRange、sort、page |
 | GET | /sake/{id} | 商品と公開レビュー、reviewSort、reviewPage |
 | GET | /sake/{id}/outbound/official | 登録済みの公式サイトへ転送し、銘柄と各タグを計測 |
-| GET | /sake/{id}/outbound/purchase | 最初の公式購入先、未登録なら公式URLへ転送し計測 |
+| GET | /sake/{id}/outbound/purchase | purchaseLinkForが解決した有効な購入先へ転送し計測。リンクなしは404 |
 | GET | /sake/images/{filename} | 商品画像 |
 | GET | /sake/reviewers/{userId}/profile-image | 公開レビュー投稿者のプロフィール画像 |
 | GET | /diagnosis | 診断設問 |
-| POST | /diagnosis/result | 回答を集計・会員分を保存しGETへ移動 |
-| GET | /diagnosis/result | セッション内の結果をresultIdで表示 |
-| POST | /passkeys/options、/passkeys/login | 対応版で認証開始・確定 |
-| POST | /mypage/passkeys/options、/mypage/passkeys/register、/mypage/passkeys/remove | 一般会員の鍵の登録開始・確定・削除 |
+| POST | /diagnosis/result | 回答を集計し、会員または有効なゲストCookieの分を保存してGETへ移動 |
+| GET | /diagnosis/result | resultIdで一時結果を表示。ID省略時は有効なゲストの最新保存結果を表示 |
+| POST | /passkeys/options、/passkeys/login | 追加構成のみ、未ログインで認証開始・確定 |
 | GETとPOST | /login | フォームとSpring Security認証 |
 | GETとPOST | /signup | 会員登録と確認メール案内 |
 | GET | /verify-email | tokenを検証し確認画面を表示、未消費 |
@@ -263,6 +281,7 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | GET | /mypage | 本人の嗜好とお気に入り |
 | GET | /mypage/diagnosis-history | 本人の診断履歴、10件ずつ |
 | POST | /mypage/diagnosis/favorite | 会員、診断結果からお気に入り登録・解除 |
+| POST | /mypage/passkeys/options、/mypage/passkeys/register、/mypage/passkeys/remove | 追加構成のみ、認証済み一般会員の鍵の登録開始・確定・削除 |
 | GET | /mypage/account | アカウント設定 |
 | GETとPOST | /mypage/profile-image | 本人画像の取得・保存 |
 | POST | /mypage/profile-image/delete | 本人画像削除 |
@@ -306,15 +325,17 @@ recommendは今回の点数と表示時点のsake_tags.scoreを比較し、コ�
 
 ### 7.2 ホーム・お酒ガチャの抽選とメジャー候補
 
-HomeControllerはGET /で従来のaddDiscoveryを呼び、表示ごとにSakeDiscoveryService.discoverを実行する。GET /gachaは専用のGachaControllerへ分離する。初回またはUUID形式でないdrawはinitialキー、UUID形式のdrawは小文字化した抽選キーとして扱う。乱数の種やDB保存IDには使わない。同じ銘柄が再度選ばれる場合もあり、ホームの/?draw=…#discoveryと毎回の抽選は変更しない。
+HomeControllerはGET /の表示ごとにaddDiscoveryを呼び、未ログインならdiscover、会員ならdiscoverForMember(userId)で抽選する。専用のGachaControllerはdrawがUUID形式でない場合awaitingDraw=trueを返して抽選前画面を表示する。UUID形式の場合だけ小文字化し、匿名はguest、会員はmember:会員IDを前置したキーを作る。drawは乱数の種やDB保存IDではない。
 
-GachaControllerはHTTPセッション内のLinkedHashMapに抽選キーとDiscoveryの2候補を保持する。同じキーの結果を再利用し、新しいキーだけで既存のdiscoverを実行する。初回分を含め最大10件とし、超過時は挿入順で最古の結果を除く。同一セッションへの重複要求は同期して上書きを防ぐ。空結果は保持せず、登録後の再読込で再取得する。セッション失効・上限超過で失われた結果は再表示時に抽選し直す。
+GachaControllerはHTTPセッション内のLinkedHashMapにキーとDiscoveryを最大10件保持する。同じキーの結果を再利用し、新しいキーだけで利用者に応じた抽選を行う。上限超過は挿入順で最古の結果を除く。同一セッションは同期して重複抽選を防ぎ、空結果は保持しない。セッション失効・上限超過で失われた結果は再抽選する。
 
-home.htmlとgacha.htmlはfragments/sake-discovery.htmlを共有する。専用表示を示すstandalone条件で、説明直後と下部に同じnextDrawの/gacha?draw=…#discoveryを置き、共通タグの理由の直後にnative detailsの用語欄を表示する。説明は既存のTastePresentation.termDescriptionを使う。gacha.cssは/gachaだけで読み込み、カード全面リンクを解除し、用語の開閉・詳細への移動とフォーカス枠を保つ。追加UIはホームに表示しない。共通ナビ・その他メニュー・ホームのガチャ欄から/gachaへ進め、現在地のaria-currentと既存のPV集計対象を維持する。共通CSS・JS、独立したJSON API、DB定義は変更しない。
+SakeDiscoveryServiceはcatalog.allで候補を取得する。未ログイン・正の嗜好なしはThreadLocalRandom.nextIntで等確率に選ぶ。会員はUserPreferenceRepositoryから正の嗜好を読み、各候補のweight=1+cosine(嗜好,銘柄タグ)を計算する。全weightの合計からnextDoubleで抽選位置を取り、累積重みで1件を選ぶ。類似度は0〜1、重みは1〜2で、各確率はweight/合計となる。価格・レビュー・ゲストの診断や検索関心はこの重みに使わない。選択銘柄とsimilarMajorの比較候補をDiscoveryで返す。
 
-SakeDiscoveryService.discoverはcatalog.allで登録済みの基本情報とタグを取得し、ThreadLocalRandom.nextIntで1銘柄を等確率に選ぶ。価格やレビューは抽選・類似選定に使用しない。選んだ銘柄と、similarMajorで選ぶ1件をDiscovery recordで渡す。
+home.htmlとgacha.htmlはfragments/sake-discovery.htmlを共有する。専用画面の結果上部にnextDrawを使う再抽選リンクを置く。共通タグ直後のdetailsでTastePresentation.termDescriptionを表示し、用語と詳細リンクを個別に操作できる。gacha.cssは専用画面で使う。鏡開きと演出設定はホーム・専用画面で共有し、gacha-animation.jsを読み込む。
 
-メジャー候補はmajor-sake.jsonで名称・根拠・商品URL・購入先URL・確認日を持つ。公式商品情報と購入先の案内を確認し、定番として比較しやすいという編集基準で指定する。DBの銘柄名との完全一致で候補にし、IDへの依存を避ける。名称変更時は設定を更新する。重複名称、空の必須情報、不正なHTTPS URLは起動時に失敗する。外部設定app.major-sakeも使える。
+gacha-animation.jsはgacha.option.animationとgacha.option.skipをlocalStorageへon/offで保存し、未設定は両方有効とする。演出無効時はスキップ設定を操作不可にする。通常クリック時はdialogでkagami-gacha.gifを表示し、読み込み完了から3600ms後にlocation.assignで抽選URLへ進む。スキップ有効時はボタンとEscapeで進め、画像エラー時も移動する。JS無効・修飾キー付きクリック・演出無効時は通常リンクとして動く。pagehideでタイマーを解除し、pageshowで開いたdialogを閉じる。設定と演出のためのDBテーブルは作らない。
+
+メジャー候補はmajor-sake.jsonで名称・根拠・商品URL・購入先URL・確認日を持つ。公式の商品情報と購入先を確認し、定番として比較しやすいという編集基準で指定する。DB名称との完全一致で採用する。重複名称、必須値なし、不正なHTTPS URLは起動時に失敗する。外部設定app.major-sakeも使える。
 
 ### 7.3 類似度と例外
 
@@ -356,7 +377,11 @@ DBとuploads/sake、利用する外部JSONをバックアップする。接続�
 
 公開表示用の運営者名と問い合わせ先はSITE_OPERATOR_NAME・SITE_CONTACT_EMAILで設定する。運営者名と問い合わせ先はローカルで設定済み。公開は2026年12月上旬から2027年1月中旬を予定し、実際の開始日・終了日、データ削除日、バックアップと匿名研究集計の保持期限、公開環境の提供者と委託先は公開前に確定する。商品写真は登録URLを標準表示し、公開利用の根拠は別途確認する。公開内容と設定、ローカルの検証を先に進め、公開サーバーの作業はその後とする。
 
+パスキーを有効にする既存DBには、接続先とバックアップを確認してdata/user_passkeys_schema.sqlを適用し、./gradlew -Ppasskeys bootRunまたはbootJarで追加構成を組み立てる。通常構成の起動に同表は必須ではない。管理者TOTP鍵はscripts/setup-admin-totp.pyで別途登録し、Git管理外で保全する。暗号化バックアップ・復号検査・定期実行設定はbackup-local.sh、verify-backup.sh、backup-schedule.py、依存検査は.github/workflows/dependency-audit.ymlとDependabotを参照する。いずれも設定ファイルやスクリプトの追加だけで稼働済みとは扱わない。
+
 ### 8.2 検証と残課題
+
+2026年12月16日は文書だけを改版し、Java・JavaScript・SQLを変更していない。コードと定義書のURL・権限・保存先・31テーブル・37外部キーを照合し、WordとMarkdownの内容・改版参照を同期した。アプリのテスト・ビルド・ブラウザ確認、実DB照合、パスキー追加構成のビルド・実機認証、管理者TOTPの実登録、通知メール実送信、バックアップ定期実行、公開環境は今回未検証である。以下のテスト件数は各実施日の過去記録であり、今回の成功件数ではない。
 
 Gradleの全テストでDB接続・表示・権限・保存・画像等を検証する。追加テストはメジャー候補限定、本人除外、タグ比率、同点、タグ不足、空・1件カタログ、匿名ガイドと比較画面を扱う。JSテストは診断、トピック、プロフィール画像を確認する。PC・スマートフォン幅で目次と比較表示を確認する。2026年12月7日は3役のAIによる評価・修正・検証を5回行い、全327テストとbootJarが成功した。記録はREVIEW_CYCLES_20261207.mdを参照する。実ユーザー評価、公開デプロイ、DBスキーマ適用は実施したと扱わない。
 
@@ -366,10 +391,10 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 
 残課題は公開環境の接続・運用確認、サービス終了・データ削除の実施計画、酒蔵と商品の情報・写真利用条件の確認、利用者調査と評価である。全カタログを読む推薦・比較は現行規模向けで、件数増加時は取得件数・キャッシュ・索引を見直す。公開準備の状況はPUBLICATION.mdを参照する。
 
-参照資料：REQUIREMENTS.md、DB_DESIGN.md、BEGINNER_DISCOVERY.md、ANALYTICS.md、data/create_issho_no_deai.sql、data/analytics_schema.sql、data/SAKE_PAGES.md、data/SAKE_IMAGES.md、data/catalog-publication-audit.csv、docs/admin.md、docs/SECURITY.md、docs/PUBLICATION.md、docs/REVIEW_CYCLES_20261207.md。
-
 
 ## 9 改版履歴
+
+2026年12月16日　第2.8版　現行のガチャ開始・利用者別保持・重み付き抽選・鏡開き、商品情報補完、任意パスキー構成と認証・運用条件を反映し、31テーブルの一覧とWord・Markdownを同期。
 
 2026年12月14日　第2.7版　管理者の二要素認証、監査・通知、一般会員の任意のパスキー対応を反映。
 
