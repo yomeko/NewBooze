@@ -106,7 +106,8 @@ def admin():
         print('入力が一致しません。パスワードを再入力してください。')
     key = STATE / 'enrollment/1.key'
     if not key.exists():
-        status('認証アプリ登録待ち。Macのブラウザで設定キーを確認し、6桁のコードを入力してください。')
+        from release_qr import enroll_with_qr
+        status('認証アプリ登録待ち。iPhoneのGoogle AuthenticatorでMacのQRコードを読み取り、アプリ内の6桁をMacに入力してください。')
         tool = LOCAL / 'scripts/admin_totp_enrollment.py'
         check(hashlib.sha256(tool.read_bytes()).hexdigest() ==
               'bc7545358e9b03b61f94a694345622d9cd3873b91ed8ad5cb3556c0e16383f2d',
@@ -115,8 +116,7 @@ def admin():
         enroll = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(enroll)
         try:
-            enroll.enroll(lambda secret, step, code: enroll.save_key(key.parent, 1, secret, step),
-                          '一升の出会い 本番管理者')
+            enroll_with_qr(enroll, lambda secret, step, code: enroll.save_key(key.parent, 1, secret, step))
         except enroll.EnrollmentError as exc:
             raise RuntimeError(str(exc)) from None
     check(key.is_file() and not key.is_symlink(), '認証アプリの登録が完了していません。')
