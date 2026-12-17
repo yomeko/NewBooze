@@ -25,7 +25,14 @@ def build(dump):
         rows[match[1]].append(line)
     if len(rows["sake"]) <= 10 or any(not rows[t] for t in TABLES[1:8]):
         raise ValueError("銘柄が初期10件以下、または診断・タグのデータが不足しています")
-    statements = [schema, "SET time_zone = '+00:00';", "START TRANSACTION;"]
+    # インポート元だけにあるURL列を、新規公開DBにも同じ名前で作る。
+    # 既存DBや標準DDLは変更せず、列名をダンプの値から組み立てない。
+    columns = rows["sake"][0].partition(") VALUES")[0]
+    statements = [schema]
+    for column in ("purchase_url", "product_detail_url"):
+        if f"`{column}`" in columns:
+            statements.append(f"ALTER TABLE `sake` ADD COLUMN `{column}` VARCHAR(1000) DEFAULT NULL;")
+    statements.extend(["SET time_zone = '+00:00';", "START TRANSACTION;"])
     for table in TABLES:
         statements.extend(rows[table])
     statements.extend(["COMMIT;", (DATA / "diagnosis_branching.sql").read_text(),

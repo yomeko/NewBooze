@@ -8,7 +8,7 @@
 
 1. 限定公開の設定とDBを分離し、テスト中は `GUEST_MEASUREMENT_ENABLED=false` を維持する。公開用の作業ディレクトリに application-local.properties を置かない。
 2. 移行元の接続先と銘柄数を確認し、読み取り専用の接続設定ファイルを CATALOG_CNF、ローカルソケットを CATALOG_SOCKET に指定する。MariaDB 10.11 の mariadb-dump を PATH または MARIADB_DUMP で指定する。
-3. `python3 scripts/export-public-catalog.py /保護された場所/catalog.sql` で新規作成SQLを生成する。10件以下では停止する。対象は酒蔵、酒種、タグ、質問、選択肢、選択肢のタグ、銘柄、銘柄のタグ、詳細。会員・通報・投稿・集計は含めない。自由記入欄、URL、画像の権利・内容を別途点検する。出力はGit管理外で保護する。
+3. `python3 scripts/export-public-catalog.py /保護された場所/catalog.sql` で新規作成SQLを生成する。10件以下では停止する。対象は酒蔵、酒種、タグ、質問、選択肢、選択肢のタグ、銘柄、銘柄のタグ、詳細。会員・通報・投稿・集計は含めない。移行元のsakeに購入先（purchase_url）と商品詳細（product_detail_url）の追加列があれば、該当列だけを新規公開DBに追加してURLを保持する。標準DDLと既存DBのsakeは変更しない。自由記入欄、URL、画像の権利・内容を別途点検する。出力はGit管理外で保護する。
 4. 既存DBがない新規の移行先でのみ `mariadb --defaults-file="$TARGET_CNF" --skip-force < /保護された場所/catalog.sql` を実行。SQLエラー時は公開しない。移行元と銘柄件数が一致し、会員0件であること、分岐診断、検索の次ページ、画像ファイルの永続保存先を確認する。既存DBへ上書きしない。
 5. HTTPSの APP_BASE_URL、SPRING_DATASOURCE_URL、SPRING_DATASOURCE_USERNAME、SPRING_DATASOURCE_PASSWORD、ADMIN_TOTP_DIR、MAIL_HOST、MAIL_PORT、MAIL_FROM を専用の環境に設定する。SMTPの認証・TLSも配送先に合わせて設定。管理者の鍵は公開先で登録し、別環境のユーザーIDに紐づく鍵を流用しない。
 6. 検証用会員で再設定メールの到着、HTTPSリンク、旧パスワードと使用済みリンクの拒否を確認する。管理者はコードなし・誤り・再利用で拒否され、新しいコードでログインできること。投稿、別会員からの通報、管理者の処理、退会後のセッション無効化を確認する。
