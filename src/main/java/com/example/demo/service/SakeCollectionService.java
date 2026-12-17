@@ -12,23 +12,13 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 特集ページに掲載する、登録済みの料理例と酒蔵情報を取り出す。 */
+/** 特集ページに掲載する、登録済みの酒蔵情報を取り出す。 */
 @Service
 public class SakeCollectionService {
-    private final SakeCatalogService catalog;
-    private final SakePageService pages;
     private final BreweryRepository breweries;
 
-    public SakeCollectionService(SakeCatalogService catalog, SakePageService pages, BreweryRepository breweries) {
-        this.catalog = catalog;
-        this.pages = pages;
+    public SakeCollectionService(BreweryRepository breweries) {
         this.breweries = breweries;
-    }
-
-    @Transactional(readOnly = true)
-    public List<SakePage> foodSuggestions() {
-        // 詳細画面と同じ紹介データを使い、料理が未登録の銘柄には例を補わない。
-        return pages.pagesForCatalog(catalog.all()).stream().filter(page -> !page.food().isEmpty()).toList();
     }
 
     public record BreweryLink(String name, String mapUrl) {}

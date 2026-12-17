@@ -16,7 +16,7 @@ echo "検証用DB $db"
 "${OPENSSL_BIN:-/opt/homebrew/bin/openssl}" cms -decrypt -binary -inform DER \
     -in "$dir/input.cms" -recip "$BACKUP_CERT" -inkey "$BACKUP_KEY" | gzip -dc | "${client[@]}" "$db"
 count=$("${client[@]}" "$db" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'")
-[[ "$count" -ge 31 ]] || { echo '復元後の表が不足しています' >&2; exit 1; }
+[[ "$count" -ge 30 ]] || { echo '復元後の表が不足しています' >&2; exit 1; }
 "${client[@]}" "$db" -e 'SELECT COUNT(*) FROM sake HAVING COUNT(*) > 0' | grep -Eq '^[1-9][0-9]*$'
 "${client[@]}" "$db" -e 'SELECT (SELECT COUNT(*) FROM sake), (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM drink_posts), (SELECT COUNT(*) FROM guest_sessions)'
 echo '復元完了。順に日本酒、会員、投稿、ゲストの件数です。取得時点の記録と照合してください。'

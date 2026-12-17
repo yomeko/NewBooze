@@ -35,7 +35,7 @@ PVグラフの画面仕様更新日：2026-11-20。保存項目と件数の定�
 | 銘柄を探す | `/`、`/search`、`/sake/{id}`、`/brewery-map`、`/categories`、`/tags` |
 | ガイド・公開案内 | `/guide`、`/about`、`/privacy`、`/external-transmission`、`/contact` |
 | 診断 | `/diagnosis`、`/diagnosis/result` |
-| 会員向け | `/ranking`、`/pairings`、`/goods`、`/posts`、`/mypage`、`/mypage/account`、`/mypage/diagnosis-history` |
+| 会員向け | `/ranking`、`/goods`、`/posts`、`/mypage`、`/mypage/account`、`/mypage/diagnosis-history` |
 
 管理画面、認証用画面、静的ファイル、エラー、転送、HEAD、POSTはPVの対象から除きます。`PageViewAnalyticsConfig.PageViewInterceptor` はControllerがHTMLを表示し、描画完了時に例外がなくHTTP 200・`text/html`を返した場合にだけ加算します。JavaScriptや外部のアクセス解析サービスは使いません。
 

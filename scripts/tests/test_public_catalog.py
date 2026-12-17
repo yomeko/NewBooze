@@ -23,12 +23,13 @@ class PublicCatalogTests(unittest.TestCase):
     def test_only_catalog(self):
         sql, count = build(fixture(11))
         self.assertEqual(count, 11)
+        self.assertNotIn("pairing_items", sql)
         self.assertEqual(sql.count("INSERT INTO `sake` "), 11)
         self.assertNotIn("INSERT INTO `users`", sql)
         self.assertLess(sql.index("INSERT INTO `sake`"), sql.index("INSERT INTO `sake_tags`"))
 
     def test_refuses_seed_and_unrelated_data(self):
-        for data in (fixture(10), fixture(11) + "\nINSERT INTO `users` (`id`) VALUES (1);",
+        for data in (fixture(10), fixture(11) + "\nINSERT INTO `pairing_items` (`id`) VALUES (1);", fixture(11) + "\nINSERT INTO `users` (`id`) VALUES (1);",
                      fixture(11) + "\nUSE another;"):
             with self.assertRaises(ValueError):
                 build(data)

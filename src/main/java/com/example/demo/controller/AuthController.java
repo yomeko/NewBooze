@@ -47,7 +47,6 @@ public class AuthController {
             String path = saved.getRequestURI().substring(request.getContextPath().length());
             String purpose = switch (path) {
                 case "/ranking" -> "ランキング";
-                case "/pairings" -> "おつまみ・酒器のガイド";
                 case "/goods" -> "関連商品";
                 case "/posts" -> "飲酒投稿";
                 default -> path.startsWith("/mypage/") || path.equals("/mypage") ? "記録・会員機能" : null;

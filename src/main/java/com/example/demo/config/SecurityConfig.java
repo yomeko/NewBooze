@@ -66,7 +66,7 @@ public class SecurityConfig implements WebMvcConfigurer {
 
 
     private static final List<String> MEMBER_RETURN_PAGES = List.of(
-            "/posts", "/ranking", "/pairings", "/goods", "/mypage", "/mypage/account", "/mypage/diagnosis-history");
+            "/posts", "/ranking", "/goods", "/mypage", "/mypage/account", "/mypage/diagnosis-history");
     private static final Pattern SAKE_ACTION_RETURN_PATH =
             Pattern.compile("/mypage/sake/[1-9][0-9]{0,18}/(?:favorite|review)");
 

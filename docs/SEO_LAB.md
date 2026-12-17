@@ -31,7 +31,7 @@
 | canonical | 0 / 18 | クエリ違いのURLをどう扱うか未設計 |
 | JSON-LD | 0 / 18 | 未実装。必須項目・順位加点とは扱わない |
 | robots.txt・sitemap.xml | 両方302でログインへ転送、最終200はログインHTML | 所定のファイルを配信している状態ではない |
-| /ranking・/pairings・/goods | 302でログインへ転送 | 準備中の導線で、匿名向けの検索入口にはなっていない |
+| /ranking・/goods | 302でログインへ転送 | 準備中の導線で、匿名向けの検索入口にはなっていない |
 | 商品詳細JSONの飲み方案内 | 10件中1件 | 9件は空欄。味・おすすめ対象の詳細配列も同じ9件が空欄 |
 
 robots.txtやサイトマップの現状だけで、サイト全体が検索禁止・登録不能だとは断定しません。サイトマップは発見を補助するもので、登録・順位を保証しません。[Googleのサイトマップ説明](https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview)
@@ -83,7 +83,7 @@ python3 scripts/seo-lab.py --base-url http://127.0.0.1:8082 --output output/seo-
   --path /sake/8 --path /sake/9 --path /sake/10 \
   --path '/search?keyword=%E7%8D%BA%E7%A5%AD' --path '/search?page=1' \
   --path '/?draw=seo-lab' --path '/sake/1?reviewSort=rating-high' \
-  --path /ranking --path /pairings --path /goods
+  --path /ranking --path /goods
 python3 scripts/seo-lab-report.py
 ```
 

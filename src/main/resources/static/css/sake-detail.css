@@ -104,7 +104,6 @@
 
 .sake-food-panel { margin-top: 32px; border-top: 3px solid var(--gold); }
 .sake-food-panel .eyebrow { margin: 0 0 8px; color: var(--seiran); }
-.sake-food-link { display: inline-block; margin-top: 18px; }
 .sake-chips li { background: #e7eeeb; color: #344a43; }
 
 .sake-action-group { margin-block: 16px; }

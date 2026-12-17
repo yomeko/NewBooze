@@ -1,9 +1,7 @@
 package com.example.demo.controller;
 
 import com.example.demo.model.Sake;
-import com.example.demo.model.SakePage;
 import com.example.demo.service.SakeCatalogService;
-import com.example.demo.service.SakePageService;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -35,11 +33,10 @@ class SakeCollectionTests {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @MockitoSpyBean SakeCatalogService catalog;
-    @Autowired SakePageService pages;
     private final String suffix = UUID.randomUUID().toString().substring(0, 8);
 
     @Test void keepsMembersOnlyRoutesBehindLogin() throws Exception {
-        for (String path : List.of("/ranking", "/pairings", "/goods")) {
+        for (String path : List.of("/ranking", "/goods")) {
             mvc.perform(get(path)).andExpect(redirectedUrl("/login"));
         }
     }
@@ -115,15 +112,7 @@ class SakeCollectionTests {
                 .andExpect(content().string(containsString("href=\"/diagnosis\">好み診断で銘柄を探す")));
     }
 
-    @Test void pairingPageUsesSavedFoodAndGoodsLinksToManufacturer() throws Exception {
-        String name = "料理登録のテスト銘柄" + suffix;
-        long sakeId = sake(name, type("テスト酒種" + suffix), null);
-        pages.save(new SakePage(sakeId, name, "", "", null, null, null, null, List.of("焼き魚"), null,
-                "", null, null));
-
-        mvc.perform(get("/pairings").with(user("reader"))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("href=\"/sake/" + sakeId + "\"")))
-                .andExpect(content().string(containsString("焼き魚")));
+    @Test void goodsLinksToManufacturer() throws Exception {
         mvc.perform(get("/goods").with(user("reader"))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("https://onlineshop.toyo.sasaki.co.jp/products/detail/1824")))
                 .andExpect(content().string(containsString("https://www.nousaku.co.jp/product/recommend/")));

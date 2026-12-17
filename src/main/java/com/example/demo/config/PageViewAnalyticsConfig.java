@@ -35,7 +35,7 @@ public class PageViewAnalyticsConfig implements WebMvcConfigurer {
         private static final String PAGE_ATTRIBUTE = PageViewInterceptor.class.getName() + ".page";
         private static final Set<String> PAGES = Set.of("/", "/gacha", "/guide", "/search", "/brewery-map",
                 "/categories", "/tags", "/about", "/privacy", "/external-transmission", "/contact",
-                "/diagnosis", "/diagnosis/result", "/ranking", "/pairings", "/goods", "/posts",
+                "/diagnosis", "/diagnosis/result", "/ranking", "/goods", "/posts",
                 "/mypage", "/mypage/account", "/mypage/diagnosis-history");
         private final AnalyticsService analytics;
 

@@ -7,7 +7,7 @@ import sys
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 TABLES = ("breweries", "sake_types", "tags", "diagnosis_questions", "diagnosis_choices",
-          "choice_tags", "sake", "sake_tags", "sake_page_details", "pairing_items")
+          "choice_tags", "sake", "sake_tags", "sake_page_details")
 
 
 def build(dump):

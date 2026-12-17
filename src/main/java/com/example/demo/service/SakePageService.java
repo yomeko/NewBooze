@@ -113,21 +113,6 @@ public class SakePageService {
         return Map.copyOf(prices);
     }
 
-    /** 特集では全登録銘柄を扱うため、管理画面で保存した紹介情報を一括取得する。 */
-    public List<SakePage> pagesForCatalog(List<Sake> catalog) {
-        if (catalog.isEmpty()) return List.of();
-        Map<Long, SakePage> saved = new LinkedHashMap<>();
-        if (jdbc != null) {
-            jdbc.query("SELECT sake_id, detail_json FROM sake_page_details", row -> {
-                saved.put(row.getLong("sake_id"), mapper.readValue(row.getString("detail_json"), SakePage.class));
-            });
-        }
-        return catalog.stream().map(sake -> {
-            SakePage page = saved.get(sake.id());
-            return page == null ? fallbackPage(sake) : page;
-        }).toList();
-    }
-
     private SakePage fallbackPage(Sake sake) {
         // DBに保存した紹介がなければ初期データを使い、どちらにもなければ銘柄名・酒蔵だけを返す。
         SakePage page = pages.getOrDefault(sake.id(), new SakePage(sake.id(), sake.name(), "",

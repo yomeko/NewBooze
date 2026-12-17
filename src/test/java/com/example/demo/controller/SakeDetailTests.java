@@ -103,6 +103,18 @@ class SakeDetailTests {
         mvc.perform(get("/sake/9223372036854775807")).andExpect(status().isNotFound());
     }
 
+    @Test void displaysRegisteredFoodWithoutLinksToDiscontinuedPages() throws Exception {
+        var page = new com.example.demo.model.SakePage(1, "料理の表示テスト", "", "", null, null,
+                null, null, java.util.List.of("焼き魚"), null, null, null, null);
+        jdbc.update("DELETE FROM sake_page_details WHERE sake_id = 1");
+        jdbc.update("INSERT INTO sake_page_details (sake_id, detail_json) VALUES (?, ?)",
+                1, new tools.jackson.databind.ObjectMapper().writeValueAsString(page));
+        mvc.perform(get("/sake/1")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("このお酒に合う料理")))
+                .andExpect(content().string(containsString("焼き魚")))
+                .andExpect(content().string(not(containsString("/pairings"))));
+    }
+
     @Test void basicInformationHandlesPartiallyKnownPricesWithoutGuessingVolume() throws Exception {
         var page = new com.example.demo.model.SakePage(2, "新政 No.6", "", "", null, null,
                 java.util.List.of(new com.example.demo.model.SakePage.Price("", 2500),
@@ -163,7 +175,7 @@ class SakeDetailTests {
     }
 
     @Test void loginExplainsTheRequestedMemberPageAndOffersPublicAlternatives() throws Exception {
-        for (String path : java.util.List.of("/pairings", "/ranking", "/goods")) {
+        for (String path : java.util.List.of("/ranking", "/goods")) {
             var requested = mvc.perform(get(path)).andExpect(redirectedUrl("/login")).andReturn();
             mvc.perform(get("/login").session((org.springframework.mock.web.MockHttpSession) requested.getRequest().getSession(false)))
                     .andExpect(status().isOk()).andExpect(model().attributeExists("loginPurpose"))
