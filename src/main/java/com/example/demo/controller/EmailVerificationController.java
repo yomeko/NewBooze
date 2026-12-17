@@ -1,8 +1,10 @@
 package com.example.demo.controller;
 
+import com.example.demo.security.SensitiveResponseHeaders;
 import com.example.demo.service.EmailVerificationService;
 import com.example.demo.service.GuestAccess;
 import com.example.demo.service.GuestService;
+import com.example.demo.validation.EmailAddressInput;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.dao.DataAccessException;
@@ -29,7 +31,7 @@ public class EmailVerificationController {
     // メール検査ソフトがリンクを自動で開いても認証が完了しないよう、確認はPOSTで行う。
     @GetMapping("/verify-email")
     public String page(@RequestParam(required = false) String token, Model model, HttpServletResponse response) {
-        preventStorage(response);
+        SensitiveResponseHeaders.apply(response);
         // ここでは形式だけを確認し、有効期限・使用済みの判定は確定時にServiceで行う。
         if (EmailVerificationService.isToken(token)) showConfirmation(model, token, "");
         return "auth/verify-email";
@@ -40,7 +42,7 @@ public class EmailVerificationController {
     public String verify(@RequestParam String token, @RequestParam(defaultValue = "") String name,
             @RequestParam(defaultValue = "") String password, @RequestParam(defaultValue = "") String confirmPassword,
             Model model, HttpServletRequest request, HttpServletResponse response) {
-        preventStorage(response);
+        SensitiveResponseHeaders.apply(response);
         try {
             String guestToken = request.getUserPrincipal() == null ? GuestAccess.token(request) : null;
             var outcome = verification.verify(token, name, password, confirmPassword, guestToken);
@@ -73,16 +75,16 @@ public class EmailVerificationController {
     @PostMapping("/verify-email/resend")
     public String resend(@RequestParam(defaultValue = "") String email,
             RedirectAttributes redirect, HttpServletResponse response) {
-        preventStorage(response);
-        String normalized = email.trim();
+        SensitiveResponseHeaders.apply(response);
+        var parsedEmail = EmailAddressInput.parse(email);
         // 入力はURLに載せず一度限りのFlash属性で戻す。過大な値は画面へ反映しない。
-        redirect.addFlashAttribute("resendEmail", normalized.length() <= 255 ? normalized : "");
-        if (normalized.length() > 255 || !normalized.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+        redirect.addFlashAttribute("resendEmail", parsedEmail.forRedisplay());
+        if (!parsedEmail.valid()) {
             redirect.addFlashAttribute("error", "正しいメールアドレスを入力してください。");
             return "redirect:/verify-email";
         }
         try {
-            verification.resend(normalized);
+            verification.resend(parsedEmail.normalized());
             // 未登録・認証済み・60秒未満も共通の案内とし、登録の有無を公開しない。
             redirect.addFlashAttribute("sent", true);
         } catch (MailException exception) {
@@ -90,10 +92,5 @@ public class EmailVerificationController {
         }
         // POST後はGETへ移動し、ページ更新による意図しない再送・旧リンク失効を防ぐ。
         return "redirect:/verify-email";
-    }
-    // トークンを含む画面のキャッシュ保存と、リンク先へのReferer送信を抑える。
-    private void preventStorage(HttpServletResponse response) {
-        response.setHeader("Cache-Control", "no-store");
-        response.setHeader("Referrer-Policy", "no-referrer");
     }
 }

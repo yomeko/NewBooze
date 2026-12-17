@@ -32,7 +32,18 @@ class PasswordResetControllerTests {
         engine.setTemplateResolver(resolver); engine.addDialect(new SpringSecurityDialect());
         var views = new ThymeleafViewResolver();
         views.setTemplateEngine(engine); views.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        mvc = MockMvcBuilders.standaloneSetup(new PasswordResetController(passwords)).setViewResolvers(views).build();
+        mvc = MockMvcBuilders.standaloneSetup(new PasswordResetController(passwords))
+                .setViewResolvers(views)
+                .alwaysExpect(header().string("Cache-Control", "no-store"))
+                .alwaysExpect(header().string("Referrer-Policy", "no-referrer"))
+                .build();
+    }
+
+    @Test void requestFormIsProtectedAndTheEmailIsTrimmedBeforeSending() throws Exception {
+        mvc.perform(get("/forgot-password")).andExpect(status().isOk());
+        mvc.perform(post("/forgot-password").param("email", "  User@example.test  "))
+                .andExpect(redirectedUrl("/forgot-password"));
+        verify(passwords).requestFor("User@example.test");
     }
 
     @Test void requestUsesTheSamePublicResponseEvenWhenSmtpFails() throws Exception {
@@ -40,9 +51,7 @@ class PasswordResetControllerTests {
                 .andExpect(redirectedUrl("/forgot-password")).andExpect(flash().attribute("sent", true));
         doThrow(new MailSendException("simulated failure")).when(passwords).requestFor("known@example.test");
         mvc.perform(post("/forgot-password").param("email", "known@example.test"))
-                .andExpect(redirectedUrl("/forgot-password")).andExpect(flash().attribute("sent", true))
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(header().string("Referrer-Policy", "no-referrer"));
+                .andExpect(redirectedUrl("/forgot-password")).andExpect(flash().attribute("sent", true));
     }
 
     @Test void malformedEmailDoesNotReachTheService() throws Exception {
@@ -54,9 +63,7 @@ class PasswordResetControllerTests {
     @Test void aLinkGetOnlyTransfersTheTokenToTheSessionAndRedirectsWithAnOpaqueFormId() throws Exception {
         String token = "A".repeat(43);
         var entry = mvc.perform(get("/reset-password").param("token", token))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(header().string("Referrer-Policy", "no-referrer")).andReturn();
+                .andExpect(status().is3xxRedirection()).andReturn();
         MockHttpSession session = (MockHttpSession) entry.getRequest().getSession(false);
         String location = entry.getResponse().getRedirectedUrl();
         assertThat(location).matches("/reset-password\\?formId=[0-9a-f-]{36}").doesNotContain(token);

@@ -1,6 +1,8 @@
 package com.example.demo.controller;
 
+import com.example.demo.security.SensitiveResponseHeaders;
 import com.example.demo.service.PasswordResetService;
+import com.example.demo.validation.EmailAddressInput;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.Serial;
@@ -32,21 +34,21 @@ public class PasswordResetController {
 
     @GetMapping("/forgot-password")
     public String form(HttpServletResponse response) {
-        preventStorage(response);
+        SensitiveResponseHeaders.apply(response);
         return "auth/forgot-password";
     }
 
     @PostMapping("/forgot-password")
     public String send(@RequestParam(defaultValue = "") String email, Model model,
             RedirectAttributes redirect, HttpServletResponse response) {
-        preventStorage(response);
-        String normalized = email.trim();
-        if (normalized.length() > 255 || !normalized.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+        SensitiveResponseHeaders.apply(response);
+        var parsedEmail = EmailAddressInput.parse(email);
+        if (!parsedEmail.valid()) {
             model.addAttribute("error", "正しいメールアドレスを入力してください");
             return "auth/forgot-password";
         }
         try {
-            passwords.requestFor(normalized);
+            passwords.requestFor(parsedEmail.normalized());
         } catch (MailException exception) {
             // SMTP障害でも登録の有無を推測できる応答にしない。宛先・トークン・例外本文は記録しない。
             logger.warn("パスワード再設定メールの送信に失敗しました");
@@ -59,7 +61,7 @@ public class PasswordResetController {
     public String resetForm(@RequestParam(required = false) String token,
             @RequestParam(required = false) String formId, HttpServletRequest request,
             HttpServletResponse response, Model model, RedirectAttributes redirect) {
-        preventStorage(response);
+        SensitiveResponseHeaders.apply(response);
         if (token != null) {
             // リンクの秘密をURLから除き、このセッション専用のフォームIDだけを渡す。
             if (token.matches("[A-Za-z0-9_-]{43}")) {
@@ -76,7 +78,7 @@ public class PasswordResetController {
     public String reset(@RequestParam(required = false) String formId, @RequestParam(defaultValue = "") String newPassword,
             @RequestParam(defaultValue = "") String confirmPassword, HttpServletRequest request,
             HttpServletResponse response, Model model) {
-        preventStorage(response);
+        SensitiveResponseHeaders.apply(response);
         ResetForms forms = resetForms(request, false);
         String token = forms == null ? null : forms.tokenFor(formId);
         if (token == null) return renderForm(model, null, INVALID_LINK);
@@ -130,10 +132,5 @@ public class PasswordResetController {
         synchronized void remove(String formId) {
             tokens.remove(formId);
         }
-    }
-
-    private void preventStorage(HttpServletResponse response) {
-        response.setHeader("Cache-Control", "no-store");
-        response.setHeader("Referrer-Policy", "no-referrer");
     }
 }

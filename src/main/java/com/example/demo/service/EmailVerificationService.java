@@ -1,18 +1,13 @@
 package com.example.demo.service;
 
+import com.example.demo.config.AppBaseUrl;
 import com.example.demo.dto.SignupForm;
 import com.example.demo.entity.User;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.security.OneTimeTokenSupport;
 import com.example.demo.validation.Utf8InputLength;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.Clock;
-import java.net.URI;
-import java.util.Base64;
-import java.util.HexFormat;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.SimpleMailMessage;
@@ -36,7 +31,6 @@ public class EmailVerificationService {
     private final String from;
     private final String baseUrl;
     private final Clock clock;
-    private final SecureRandom random = new SecureRandom();
 
     // テスト用Clockを受け取るコンストラクターと区別し、Springが使う入口を明示する。
     @Autowired
@@ -54,17 +48,7 @@ public class EmailVerificationService {
         this.mail = mail;
         this.from = from;
         this.clock = clock;
-        // 認証リンクの送信先ドメインを固定し、リクエストのHostによる差し替えを防ぐ。
-        // HTTPを許可するのはローカル開発時だけとし、公開先はHTTPSを必須にする。
-        URI uri = URI.create(baseUrl);
-        boolean local = "localhost".equals(uri.getHost()) || "127.0.0.1".equals(uri.getHost())
-                || "[::1]".equals(uri.getHost());
-        if (uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null
-                || uri.getFragment() != null || !("https".equals(uri.getScheme())
-                || (local && "http".equals(uri.getScheme())))) {
-            throw new IllegalArgumentException("app.base-urlにはHTTPSの公開URL、またはlocalhostの開発URLを指定してください");
-        }
-        this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.baseUrl = AppBaseUrl.normalize(baseUrl);
     }
 
     // 保存とSMTP送信を同じトランザクションに含め、送信例外時は登録を取り消す。
@@ -79,7 +63,7 @@ public class EmailVerificationService {
         user.setName("登録手続き中");
         user.setEmail(form.getEmail().trim());
         // NOT NULL列には誰にも通知しない乱数のハッシュを置き、本人が認証時に設定する。
-        user.setPasswordHash(encoder.encode(randomToken()));
+        user.setPasswordHash(encoder.encode(OneTimeTokenSupport.newUrlToken()));
         // 認証が済むまでCustomUserDetails.isEnabled()がログインを拒否する。
         user.setEmailVerified(false);
         send(user, true, guestToken);
@@ -177,7 +161,8 @@ public class EmailVerificationService {
     }
 
     private void send(User user, boolean signup, String guestToken) {
-        String token = (signup ? SIGNUP_TOKEN_PREFIX : ADDRESS_CHANGE_TOKEN_PREFIX) + randomToken();
+        String token = (signup ? SIGNUP_TOKEN_PREFIX : ADDRESS_CHANGE_TOKEN_PREFIX)
+                + OneTimeTokenSupport.newUrlToken();
         LocalDateTime now = LocalDateTime.now(clock);
         user.setEmailVerificationHash(verificationHash(token));
         user.setEmailVerificationExpiresAt(now.plusHours(24));
@@ -202,25 +187,10 @@ public class EmailVerificationService {
         mail.send(message);
     }
 
-    private String randomToken() {
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
     private static String verificationHash(String token) {
-        String digest = hash(token);
+        String digest = OneTimeTokenSupport.sha256Hex(token);
         if (token.length() == 43) return digest;
         // 用途をDBで保持しながら64文字に収める。gとhは従来の16進ハッシュには現れない。
         return (isSignupToken(token) ? SIGNUP_HASH_MARKER : ADDRESS_CHANGE_HASH_MARKER) + digest.substring(1);
-    }
-
-    private static String hash(String token) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 }
