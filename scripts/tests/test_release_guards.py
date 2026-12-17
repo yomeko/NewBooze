@@ -37,3 +37,10 @@ class ReleaseGuardTests(unittest.TestCase):
         script = (release['ROOT'] / 'scripts/release-server.sh').read_text()
         self.assertIn('202612180100', script)
         self.assertIn('Asia/Tokyo', script)
+
+    def test_initial_password_requires_strength_and_safe_environment_format(self):
+        valid = release['password_valid']
+        self.assertTrue(valid('Mizu!2026-Test'))
+        for value in ['short', 'adminABC12345678', 'Abc123Abc123', 'abcdefghijklmnop',
+                      'Mizu!2026-\nTest', "Mizu!2026-Te'st", 'Mizu!2026-$Test']:
+            self.assertFalse(valid(value))

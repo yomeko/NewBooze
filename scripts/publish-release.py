@@ -71,18 +71,56 @@ def private_settings(h):
     return h.mail_config() + 'SITE_OPERATOR_NAME=一升の出会い\nSITE_CONTACT_EMAIL=' + address + '\n'
 
 
-def admin(tmp):
-    email = input('本番管理者のメールアドレス（登録用、画面には公開しません） > ').strip()
-    check(re.fullmatch(r'[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+\.[a-zA-Z]{2,}', email), 'メールアドレスが不正です。')
-    pw = getpass.getpass('新しい管理パスワード（英大文字・小文字・数字を含む16〜64文字。記号は _ - . ! @ のみ）> ')
-    check(re.fullmatch(r'(?=.*[A-Z])(?=.*[a-z])(?=.*\d)[A-Za-z0-9_.!@-]{16,64}', pw)
-          and pw == getpass.getpass('もう一度入力 > '), 'パスワードの長さ・種類または再入力を確認してください。')
+def status(message):
+    # 入力内容・例外の詳細・鍵・接続情報を記録しない。
+    with (RELEASE / 'progress.log').open('a', encoding='utf-8') as log:
+        print(datetime.now(timezone.utc).isoformat(), message, file=log)
+    print(message)
+
+
+def password_valid(pw):
+    if not re.fullmatch(r'[!-~]{12,72}', pw) or any(c in pw for c in ("'", "\\", "$")):
+        return False
+    if pw.lower().startswith(('password', 'changeme', 'change-me', 'default', 'admin', 'welcome', 'qwerty', 'letmein')):
+        return False
+    return (sum(bool(re.search(group, pw)) for group in ('[A-Z]', '[a-z]', '[0-9]', '[^A-Za-z0-9]')) >= 3
+            and pw not in (pw + pw)[1:-1])
+
+
+def admin():
+    status('管理者メールアドレスの入力待ち')
+    while True:
+        email = input('本番管理者のメールアドレス（登録用、画面には公開しません） > ').strip()
+        if len(email) <= 255 and re.fullmatch(r'[A-Za-z0-9._+%-]+@[A-Za-z0-9.-]+\.[a-zA-Z]{2,}', email):
+            break
+        print('メールアドレスの形式を確認して再入力してください。')
+    status('管理者パスワードの入力待ち')
+    while True:
+        print('半角12〜72文字。大文字・小文字・数字・記号のうち3種類以上。空白、ドル記号、バックスラッシュ、単一引用符は使用不可。')
+        pw = getpass.getpass('本番用の新しい管理パスワード（入力は画面に出ません） > ')
+        if not password_valid(pw):
+            print('長さ・種類、単純な繰り返しや admin / password 等から始まっていないか確認してください。')
+            continue
+        if pw == getpass.getpass('もう一度入力 > '):
+            break
+        print('入力が一致しません。パスワードを再入力してください。')
     key = STATE / 'enrollment/1.key'
     if not key.exists():
-        sp.run([sys.executable, 'scripts/setup-admin-totp.py'],
-               env=dict(os.environ, ADMIN_TOTP_DIR=str(key.parent)), check=True)
-    check(key.exists(), '認証アプリ登録用の仮IDは1です。')
-    return 'ADMIN_BOOTSTRAP_ENABLED=true\nADMIN_EMAIL=' + email + '\nADMIN_PASSWORD=' + pw + '\n', key
+        status('認証アプリ登録待ち。Macのブラウザで設定キーを確認し、6桁のコードを入力してください。')
+        tool = LOCAL / 'scripts/admin_totp_enrollment.py'
+        check(hashlib.sha256(tool.read_bytes()).hexdigest() ==
+              'bc7545358e9b03b61f94a694345622d9cd3873b91ed8ad5cb3556c0e16383f2d',
+              '認証アプリの登録ツールが変更されています。')
+        spec = importlib.util.spec_from_file_location('nb_enroll', tool)
+        enroll = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(enroll)
+        try:
+            enroll.enroll(lambda secret, step, code: enroll.save_key(key.parent, 1, secret, step),
+                          '一升の出会い 本番管理者')
+        except enroll.EnrollmentError as exc:
+            raise RuntimeError(str(exc)) from None
+    check(key.is_file() and not key.is_symlink(), '認証アプリの登録が完了していません。')
+    return 'ADMIN_BOOTSTRAP_ENABLED=true\nADMIN_EMAIL=' + email + "\nADMIN_PASSWORD='" + pw + "'\n", key
 
 
 def budget(h, account):
@@ -95,7 +133,7 @@ def budget(h, account):
 
 def deploy(h, tmp, meta, account, client, files, mail, credentials, key, cert):
     ip = h.wait_running(meta, account)
-    print('接続元を限定し、AWSが提供するホスト鍵と照合します。')
+    status('接続元を限定し、AWSが提供するホスト鍵と照合します。')
     h.ports(client, False)
     ssh = h.ssh_client(ip, tmp)
     config = ('APP_BASE_URL=https://' + ip + '\nADMIN_TOTP_DIR=/var/lib/nb-preview/.admin-totp\n'
@@ -114,7 +152,7 @@ def deploy(h, tmp, meta, account, client, files, mail, credentials, key, cert):
     setup = h.SETUP.replace('__IP__', ip).replace('    mariadb issho_no_deai < branch.sql','')
     setup = setup.replace('install -m640 -o root -g www-data htpasswd /etc/nginx/nb-users', '')
     setup = setup.replace('    mariadb < init.sql', '    mariadb --skip-force --binary-mode --local-infile=0 < init.sql')
-    print('本番DBの照合・主要画面の確認・受付時間の設定を進めます。')
+    status('本番DBの照合・主要画面の確認・受付時間の設定を進めます。')
     sp.run(ssh + ['sudo -n bash -s'], input=setup.encode(), check=True, timeout=1200)
     sp.run(ssh + ['sudo -n bash -s -- ' + ip], input=(ROOT / 'scripts/release-server.sh').read_bytes(),
            check=True, timeout=360)
@@ -123,7 +161,7 @@ def deploy(h, tmp, meta, account, client, files, mail, credentials, key, cert):
     ssh = h.ssh_client(ip, tmp)
     tls = '\n'.join(line for line in h.TLS.replace('__IP__', ip).splitlines() if 'auth_basic' not in line) + '\n'
     check('auth_basic' not in tls and 'proxy_pass http://127.0.0.1:8080;' in tls, '公開設定が異なります。')
-    print('HTTPS証明書を取得して、開始前の案内を外部から照合します。')
+    status('HTTPS証明書を取得して、開始前の案内を外部から照合します。')
     try:
         h.ports(client, True)
         sp.run(ssh + ['sudo -n bash -s'], input=tls.encode(), check=True, timeout=300)
@@ -159,6 +197,7 @@ def main():
     with (STATE / 'lock').open('w') as lock, tempfile.TemporaryDirectory(prefix='nb-prod-') as work:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         tmp = Path(work)
+        status('無料プラン・リージョン・残高を照合中')
         account = h.identity()
         budget(h, account)
         client = h.client_ip()
@@ -174,11 +213,12 @@ def main():
         print('月額上限24 USDのプランで無料クレジットを使用します。作成直後は標準の通信規則が適用されます。')
         print('個人情報を含まない銘柄・診断データ、公開窓口、Gmail送信設定を転送します。')
         print('IP証明書の取得には https://letsencrypt.org/repository/ の規約への同意が必要です。')
+        status('証明書の規約確認待ち')
         if input('規約に同意して12月18日10時の一般公開を設定する場合は「公開準備」と入力 > ').strip() != '公開準備':
-            print('AWSは変更していません。')
+            status('公開準備の入力がなかったためAWSは変更していません。')
             return
-        print('認証アプリの登録時に入力する仮IDは 1 です。設定キーや確認コードは共有しないでください。')
-        credentials, key = admin(tmp)
+        print('認証アプリの設定キーや確認コードは共有しないでください。')
+        credentials, key = admin()
         cert = STATE / 'backup.crt'
         priv = STATE / 'backup.key'
         if not priv.exists() and not cert.exists():
@@ -200,7 +240,8 @@ if __name__ == '__main__':
     try:
         main()
     except (Exception, KeyboardInterrupt) as exc:
-        print('準備を中断しました。',str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
+        status('準備を中断しました。' + type(exc).__name__)
+        print('詳細',str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
         if (STATE / 'instance.json').exists():
             print('作成済みのサーバーは削除までクレジットを使用します。Lightsailで状態を確認してください。')
         sys.exit(1)
