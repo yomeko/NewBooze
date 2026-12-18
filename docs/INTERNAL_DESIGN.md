@@ -1,10 +1,10 @@
 # 一升の出会い 内部設計書
 
-版数 第3.0版　更新日 2026年12月17日
+版数 第3.0版（公開反映）　更新日 2026年12月18日
 
 本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは30テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルと、会員用パスキーを1テーブル追加した。
 
-確認基準日：2026年12月17日。公開候補のコード、画面、作成SQLを照合した。実DBへの適用、公開環境の動作、定期実行の確認とは区別する。
+確認基準日：2026年12月18日。公開に使用したコードと作成SQLを照合した。公開サイトの応答、隔離環境での試験、移行の確認記録はPUBLIC_RELEASE_CHECK.mdを参照する。
 
 ## 1 文書の位置づけ
 
@@ -40,6 +40,8 @@ Spring SecurityがURL権限とCSRFを確認し、Controllerが入力を受け付
 
 JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録・公開集計や詳細紹介JSONを扱う。管理銘柄登録はJPAとJDBCの処理を同じトランザクションに含める。ガイド本文・出典はguide.htmlで管理する。HomeControllerは存在するsakeIdと許可済み条件から、銘柄・元画面への戻り先を作る。SakeCollectionControllerはcollection.htmlへページ種別と表示データを渡す。ランキングは検索と同じ公開レビュー集計を使い、1〜2件の銘柄に「参考評価」を表示する。空表示には/diagnosisと/searchへのリンクを出す。SakeCollectionServiceは詳細紹介の料理データを使用し、登録された酒蔵名と都道府県をURLエンコードしてGoogle マップの検索リンクを作る。酒種とタグはカタログの検索条件を使う。
 
+本番はAWS Lightsail（シドニー）1台にnginx、Spring Boot、MariaDBを配置する。利用者はnginxへHTTPSで接続し、nginxからアプリへ転送する。認証・再設定の配送にGmail SMTPを使う。
+
 人気・閲覧数はAnalyticsServiceとAnalyticsRepositoryのJdbcTemplateで集計する。SakeOutboundControllerは登録済みの公式URLへの転送時に銘柄と各タグへ加算し、PageViewAnalyticsConfigのInterceptorはHTML描画成功後に日付・パス別PVへ加算する。AdminAnalyticsControllerはADMIN専用トップへ集計用recordを渡す。
 
 ### 2.3 パッケージ構成
@@ -47,8 +49,8 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 | パッケージ | 主なクラスと役割 |
 |---|---|
 | com.example.demo | IsshoNoDeaiApplication |
-| controller | Home、Gacha、SakeSearch、Diagnosis、Auth、MyPage、Guest、GuestFunnel、Admin、AdminPairing等 |
-| service | SakeCatalog、SakeDiscovery、SakePage、SakeInteraction、ProductImagePublication、EmailVerification、PasswordReset、Analytics、Guest、SearchRecommendation、Pairing、CatalogMedia等 |
+| controller | Home、Gacha、SakeSearch、Diagnosis、Auth、MyPage、Guest、GuestFunnel、Admin、AdminPostReport等 |
+| service | SakeCatalog、SakeDiscovery、SakePage、SakeInteraction、ProductImagePublication、EmailVerification、PasswordReset、Analytics、Guest、SearchRecommendation、CatalogMedia等 |
 | repository | Spring Data JPA Repository 17クラスとJdbcTemplateのAnalyticsRepository、GuestRepository、MemberSearchInterestRepository |
 | entity | JPA Entity 17クラスと複合IDクラス |
 | model | 表示用Sake、詳細紹介SakePage、旧診断モデル |
@@ -155,6 +157,8 @@ SakeCatalogService.searchは空白と#タグ入力を整え、RepositoryのSprin
 
 ProductImagePublicationServiceはDBの画像URLを検証し、HTTPSまたは商品写真専用のローカルパスを表示モデルへ渡す。標準設定では台帳への登録・承認の有無で非表示にしない。app.product-images.require-approval=trueの場合は従来どおり銘柄ID・名称・URLの完全一致と許諾情報を確認する。検索・詳細・診断・ホーム比較で共通判定を使用し、元URLは変更しない。
 
+公開用のpublicプロファイルでは、画像台帳の承認を必須にし、ゲスト計測とHTTPS用のセッションCookie設定を有効にする。
+
 2026年10月21日の商品情報確認では、作成SQLの獺祭 純米大吟醸45を15%へ訂正し、既存DB向けcatalog_publication_corrections.sqlに旧値・名称・産地を限定する更新を用意する。sake-pages.jsonには出羽桜 桜花吟醸の720ml・税込1771円と公式URL、八海山 特別本醸造の公式URLを反映する。商品・容量・販売時期を特定できない参考価格は変更しない。DB保存済みの詳細JSONが優先されるため、ファイル更新だけで実DBの表示が変更済みとは扱わない。10銘柄の根拠と未確認事項はcatalog-publication-audit.csv、今回の実DB適用と検証結果はPUBLICATION.mdを参照する。
 
 CatalogMediaはcatalog-media.tsvの銘柄名・産地をキーにし、酒蔵名がある場合はそれも一致する行を採用する。酒蔵名がない場合は候補が1件の場合だけ補完する。SakeCatalogServiceは安全なDB画像URLを優先し、なければ同台帳の画像をProductImagePublicationServiceで検証して表示する。詳細画面には別の有効な台帳画像を代替URLとして渡す。SakeSearchControllerは正のタグをscore降順・同点は名称順で渡し、detail.htmlは紹介文・写真の後にタグ検索リンクを置く。
@@ -170,6 +174,8 @@ AdminTotpはSHA-1・30秒・6桁のTOTPを前後1区間まで照合する。ADMI
 AuthControllerはメールアドレスを検証し、未認証レコードとトークンの保存、SMTP送信をServiceの同一トランザクションで行う。送信失敗時はロールバックする。この段階ではログインに使えるパスワードは保存しない。メールを受信した利用者が認証画面で表示名と8文字以上・UTF-8で72バイト以内のパスワードを入力し、行ロック下でBCryptハッシュを保存する。入力不正は認証画面に理由を表示する。
 
 認証トークンはSecureRandomの32バイトから作成する。DBにはトークンのハッシュと用途、有効期限、送信日時を保存する。有効期間は24時間で、GET /verify-email?token=は確認画面を表示する。CSRF保護付きPOST /verify-emailで行ロック下に未使用・期限内を確認する。新方式の新規登録では表示名とパスワードを確定する。メール変更と用途の記録がない旧方式の認証待ちでは、現在のパスワードを照合して既存ハッシュを維持する。認証後は使用済みのトークンを消去し、ログイン画面へ案内する。
+
+メール認証とパスワード再設定は、公開ベースURLの検証、トークン生成・ハッシュ化、メール通知を共通化した。用途・有効期間・確定処理は各サービスで管理し、発行済みリンクの形式を維持した。
 
 POST /verify-email/resendは前後の空白を除いたemailの形式と255文字の上限を検証し、未入力は入力エラーを案内する。255文字以内の入力値と結果を一度限りのFlash属性で保持し、URLには含めない。すべての再送POST後はGET /verify-emailへ移動する（PRG）。ページ更新では再送しない。
 
@@ -371,13 +377,13 @@ AdminAccountInitializerは既定で無効。初回だけADMIN_BOOTSTRAP_ENABLED=
 
 DBとuploads/sake、利用する外部JSONをバックアップする。接続情報・SMTP情報・管理者初期設定は秘密として管理する。HTTPS、Cookie、信頼するプロキシ、複数インスタンスの制限共有は公開先の構成で確認する。
 
-公開表示用の運営者名と問い合わせ先はSITE_OPERATOR_NAME・SITE_CONTACT_EMAILで設定する。運営者名と問い合わせ先はローカルで設定済み。公開期間は2026年12月18日午前10時（日本時間）から2027年1月17日まで。2027年1月18日午前0時（日本時間）にサービスとバックアップ作成を停止し、1週間後の2027年1月25日に個人情報を削除する。個人情報を含む保存済みバックアップは2027年1月18日に削除します。匿名研究集計の保持期限と終了手順は別途決定する。商品写真は登録URLを標準表示し、公開利用の根拠は別途確認する。公開内容と設定、ローカルの検証を先に進め、公開サーバーの作業はその後とする。
+運営者名と問い合わせ先は公開表示用の環境設定から取得する。公開先は https://16.176.18.143/ 。2026年12月18日10時30分に一般公開を確認した。受付終了は2027年1月18日0時（日本時間）。同日にサービスとバックアップ作成を停止し、個人情報を含む保存済みバックアップを削除する。1月25日に本体の個人情報を削除する。停止と削除は運用作業として実施する。
 
 パスキーを有効にする既存DBには、接続先とバックアップを確認してdata/user_passkeys_schema.sqlを適用し、./gradlew -Ppasskeys bootRunまたはbootJarで追加構成を組み立てる。通常構成の起動に同表は必須ではない。管理者TOTP鍵はscripts/setup-admin-totp.pyで別途登録し、Git管理外で保全する。暗号化バックアップ・復号検査・定期実行設定はbackup-local.sh、verify-backup.sh、backup-schedule.py、依存検査は.github/workflows/dependency-audit.ymlとDependabotを参照する。いずれも設定ファイルやスクリプトの追加だけで稼働済みとは扱わない。
 
 ### 8.2 検証と残課題
 
-2026年12月17日は公開日時と対象機能を更新した。以下の件数は各実施日の検証結果である。
+公開前の隔離環境でJUnit 411件、JavaScript 32件、Python 21件とJAR作成が成功した。検証DBで6,230件の日本酒データの移行を確認した。公開後はHTTPSの閲覧と、隔離環境のゲスト集計を確認した。
 
 Gradleの全テストでDB接続・表示・権限・保存・画像等を検証する。追加テストはメジャー候補限定、本人除外、タグ比率、同点、タグ不足、空・1件カタログ、匿名ガイドと比較画面を扱う。JSテストは診断、トピック、プロフィール画像を確認する。PC・スマートフォン幅で目次と比較表示を確認する。2026年12月7日は3役のAIによる評価・修正・検証を5回行い、全327テストとbootJarが成功した。記録はREVIEW_CYCLES_20261207.mdを参照する。実ユーザー評価、公開デプロイ、DBスキーマ適用は実施したと扱わない。
 
@@ -385,9 +391,11 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 
 人気・閲覧数のテストはタグ重みによらない加算、タグ変更後の過去集計、ランキングの上限と同点順、日本時間の日付境界と14日間の0件補完、登録済み転送先、管理者権限、ボット・先読み・エラー等の除外、集計障害時の継続を対象とする。ブラウザでは管理トップのPC・スマートフォン表示、タグ別の開閉、日別の折れ線と全14日分の件数一覧、JavaScript無効時の表示を確認する。実行済みの結果は作業完了報告と検証記録で示す。
 
-残課題は公開環境の接続・運用確認、サービス終了・データ削除の実施計画、酒蔵と商品の情報・写真利用条件の確認、利用者調査と評価である。全カタログを読む推薦・比較は現行規模向けで、件数増加時は取得件数・キャッシュ・索引を見直す。公開準備の状況はPUBLICATION.mdを参照する。
+残る確認は本番メールの実受信、管理者の認証後の操作、定期バックアップの実行、終了時の停止・削除、公開期間の利用者調査である。
 
 ## 9 改版履歴
+
+2026年12月18日　第3.0版の公開反映　本番構成、メール認証の共通化、廃止クラス、検証結果を反映。
 
 2026年12月17日　第3.0版　おつまみ・酒器の専用ページと登録機能を廃止し、公開開始時刻とバックアップ削除日を反映。
 
