@@ -3,7 +3,16 @@
 set -euo pipefail
 umask 077
 cd /home/ubuntu/nb-stage
+step=公開期間
 trap 'echo "設定中断 工程 $step / 行 $LINENO" >&2' ERR
+# JST 12月18日10時から1月18日0時の直前まで。UTCで比較する。
+phase() {
+    local now
+    now=$(date -u +%Y%m%d%H%M) || return 1
+    [[ "$now" =~ ^[0-9]{12}$ && "$now" < 202701171500 ]] || return 1
+    if [[ "$now" < 202612180100 ]]; then echo waiting; else echo live; fi
+}
+phase >/dev/null
 step=DB照合
 sql() { mariadb --no-defaults --protocol=socket -NB issho_no_deai -e "$1"; }
 test "$(sql 'SELECT COUNT(*) FROM sake')" = 6230
@@ -32,13 +41,23 @@ step=公開用設定
 install -m600 public.env /etc/nb-preview/app.env
 rm -f public.env
 systemctl restart nb-preview
+step=公開期間の応答確認
+page=$(mktemp)
+trap 'rm -f "$page"' EXIT
+verified=false
 for i in $(seq 1 100); do
-    status=$(curl -s -o /dev/null -H 'X-Forwarded-Proto: https' -H "Host: $1" -w '%{http_code}' http://127.0.0.1:8080/ || true)
-    if [[ "$status" == 503 ]]; then break; fi
+    state=$(phase)
+    status=$(curl -s --max-time 8 -o "$page" -H 'X-Forwarded-Proto: https' -H "Host: $1" -w '%{http_code}' http://127.0.0.1:8080/ || true)
+    if [[ "$state" == waiting && "$status" == 503 ]] && grep -q '2026年12月18日' "$page"; then
+        verified=true
+        break
+    elif [[ "$state" == live && "$status" == 200 ]] && grep -q '日本酒初心者向け好み診断' "$page"; then
+        verified=true
+        break
+    fi
     sleep 2
 done
-[[ "$status" == 503 ]]
-curl -s -H 'X-Forwarded-Proto: https' -H "Host: $1" http://127.0.0.1:8080/ | grep -q '2026年12月18日'
+[[ "$verified" == true ]]
 step=暗号化バックアップ
 install -d -m700 /var/backups/newbooze-public /opt/nb-backup
 install -m600 backup.crt /opt/nb-backup/backup.crt
@@ -76,6 +95,6 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable --now nb-backup.timer
-systemctl is-active --quiet nb-preview nginx mariadb
-test "$(date -u +%Y%m%d%H%M)" -lt 202612180100
-echo '銘柄6,230件・管理者1件・一般会員0件・主要10画面・公開前案内を確認しました。'
+for unit in nb-preview nginx mariadb nb-backup.timer; do systemctl is-active --quiet "$unit"; done
+phase >/dev/null
+echo '銘柄6,230件・管理者1件・一般会員0件・主要10画面・公開期間に応じた応答を確認しました。'

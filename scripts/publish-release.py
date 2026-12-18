@@ -22,6 +22,7 @@ LOCAL = ROOT.parent / 'NewBooze'
 STATE = Path.home() / '.local/share/newbooze-public-20261218'
 RELEASE = ROOT / 'build/release'
 START = datetime.fromisoformat('2026-12-18T10:00:00+09:00')
+CLOSE = datetime.fromisoformat('2027-01-18T00:00:00+09:00')
 END = datetime.fromisoformat('2027-01-25T23:59:59+09:00')
 NAME = 'newbooze-public-20261218'
 HELPER = LOCAL / 'scripts/newbooze-preview.py'
@@ -105,7 +106,9 @@ def admin():
             break
         print('入力が一致しません。パスワードを再入力してください。')
     key = STATE / 'enrollment/1.key'
-    if not key.exists():
+    if key.exists():
+        status('認証アプリの登録記録があります。再登録は不要です。')
+    else:
         from release_qr import enroll_with_qr
         status('認証アプリ登録待ち。iPhoneのGoogle AuthenticatorでMacのQRコードを読み取り、アプリ内の6桁をMacに入力してください。')
         tool = LOCAL / 'scripts/admin_totp_enrollment.py'
@@ -131,11 +134,105 @@ def budget(h, account):
           '無料プランが運用期限まで有効であることを確認できません。')
 
 
+def phase(now=None):
+    now = now or datetime.now(timezone.utc)
+    check(now < CLOSE, '2027年1月18日午前0時で受付期間が終了したため、公開できません。')
+    return 'waiting' if now < START else 'live'
+
+
+PAGES = {'/': '日本酒初心者向け好み診断', '/search': '日本酒をさがす', '/search?page=1': '日本酒をさがす',
+         '/diagnosis': '好み診断', '/gacha': 'お酒ガチャ', '/signup': '新規登録', '/login': 'ログイン',
+         '/admin': None}
+
+
+def verify_response(ip, path, response, state):
+    if state == 'waiting':
+        check(response.status == 503 and response.getheader('Retry-After')
+              and '2026年12月18日' in response.read().decode(), '公開前の案内が不正です。' + path)
+    elif path == '/admin':
+        check(response.status in (302, 303) and response.getheader('Location') in ('/login', 'https://' + ip + '/login'),
+              '未ログイン時の管理者画面の制限を確認できません。')
+    else:
+        check(response.status == 200 and PAGES[path] in response.read().decode(),
+              f'公開画面の検査に失敗しました。{path} HTTP {response.status}')
+
+
+def verify_https(ip):
+    context = ssl.create_default_context()
+    # 検査中に開始時刻をまたいだら全経路を公開中の条件で再検査する。
+    for _ in range(2):
+        state = phase()
+        for path in PAGES:
+            c = http.client.HTTPSConnection(ip, timeout=15, context=context)
+            try:
+                c.request('GET', path, headers={'Accept': 'text/html'})
+                response = c.getresponse()
+                if phase() != state:
+                    break
+                verify_response(ip, path, response, state)
+            finally:
+                c.close()
+        else:
+            if phase() == state:
+                return state
+    raise RuntimeError('検査中に公開状態が変わりました。')
+
+
+def restricted_ports(h, client, *, browser=False):
+    # 証明書の検証はHTTPのみ全体に許可。HTTPSの検査はこのMacの接続元に限定。
+    rules = {22: [client + '/32']}
+    if not browser:
+        rules.update({80: ['0.0.0.0/0'], 443: [client + '/32']})
+    payload = [dict(fromPort=k, toPort=k, protocol='tcp', cidrs=v) for k, v in rules.items()]
+    if browser:
+        payload[0]['cidrListAliases'] = ['lightsail-connect']
+    h.ls('put-instance-public-ports', '--instance-name', NAME, '--port-infos', json.dumps(payload))
+    for _ in range(20):
+        states = h.ls('get-instance-port-states', '--instance-name', NAME)['portStates']
+        active = [p for p in states if p['state'] == 'open']
+        if ({p['fromPort'] for p in active} == rules.keys() and len(active) == len(payload)
+                and all(p['fromPort'] == p['toPort'] and p['protocol'] == 'tcp'
+                        and p.get('cidrs') == rules[p['fromPort']] and not p.get('ipv6Cidrs')
+                        and (p.get('cidrListAliases') or []) == (['lightsail-connect'] if browser else [])
+                        for p in active)):
+            return
+        time.sleep(3)
+    raise RuntimeError('一時的な接続元の制限を確認できません。')
+
+
+def server_ssh(h, ip, tmp, client):
+    def has_keys():
+        info = h.ls('get-instance-access-details', '--instance-name', NAME, '--protocol', 'ssh')['accessDetails']
+        check(info['ipAddress'] == ip and info['username'] == 'ubuntu', 'SSH接続先が異なります。')
+        return bool(info.get('hostKeys'))
+
+    if not has_keys():
+        status('AWSからSSHホスト鍵が返っていません。照合ができるまでデータは転送しません。')
+        print('AWS公式のブラウザSSHだけを一時追加します。Webは閉じたままです。')
+        if input('ブラウザSSHを使う場合は「接続」と入力 > ').strip() != '接続':
+            raise RuntimeError('SSH接続を中止しました。')
+        try:
+            restricted_ports(h, client, browser=True)
+            print('Lightsail の「' + NAME + '」の端末アイコンをクリックしてください。')
+            print('接続後はコマンド入力不要です。鍵の不一致が表示されたら承認せず中止してください。')
+            print('https://lightsail.aws.amazon.com/ を開き、最大3分間、鍵の取得を待ちます。')
+            import webbrowser
+            webbrowser.open('https://lightsail.aws.amazon.com/')
+            deadline = time.monotonic() + 180
+            while not has_keys():
+                check(time.monotonic() < deadline, 'AWSからホスト鍵を取得できませんでした。')
+                time.sleep(5)
+        finally:
+            h.ports(client, False)
+    status('AWSのホスト鍵を取得しました。MacからSSH接続を確認します。')
+    return h.ssh_client(ip, tmp)
+
+
 def deploy(h, tmp, meta, account, client, files, mail, credentials, key, cert):
     ip = h.wait_running(meta, account)
     status('接続元を限定し、AWSが提供するホスト鍵と照合します。')
     h.ports(client, False)
-    ssh = h.ssh_client(ip, tmp)
+    ssh = server_ssh(h, ip, tmp, client)
     config = ('APP_BASE_URL=https://' + ip + '\nADMIN_TOTP_DIR=/var/lib/nb-preview/.admin-totp\n'
               'SPRING_DATASOURCE_URL=jdbc:mysql://127.0.0.1:3306/issho_no_deai?serverTimezone=Asia/Tokyo\n' + mail)
     staging = config + credentials + 'GUEST_MEASUREMENT_ENABLED=false\n'
@@ -161,33 +258,38 @@ def deploy(h, tmp, meta, account, client, files, mail, credentials, key, cert):
     ssh = h.ssh_client(ip, tmp)
     tls = '\n'.join(line for line in h.TLS.replace('__IP__', ip).splitlines() if 'auth_basic' not in line) + '\n'
     check('auth_basic' not in tls and 'proxy_pass http://127.0.0.1:8080;' in tls, '公開設定が異なります。')
-    status('HTTPS証明書を取得して、開始前の案内を外部から照合します。')
+    phase()
+    status('HTTPS証明書を取得し、このMacの接続元だけで公開前の検査をします。')
     try:
-        h.ports(client, True)
+        restricted_ports(h, client)
         sp.run(ssh + ['sudo -n bash -s'], input=tls.encode(), check=True, timeout=300)
-        for path in ['/', '/search', '/signup', '/admin']:
-            c = http.client.HTTPSConnection(ip, timeout=15, context=ssl.create_default_context())
-            try:
-                c.request('GET', path)
-                response = c.getresponse()
-                check(response.status == 503 and response.getheader('Retry-After')
-                      and '2026年12月18日' in response.read().decode(), '開始前画面の検査に失敗しました。')
-            finally:
-                c.close()
+        verify_https(ip)
+        budget(h, account)
+        check(h.client_ip() == client, '接続元が変わりました。')
+        phase()
+        # 公開直後に端末が終了しても、初期化処理を既存の運用DBに再適用しない。
+        meta['opening'] = True
+        h.save(meta)
+        h.ports(client, True)
+        state = verify_https(ip)
     except BaseException:
         h.ports(client, False)
+        meta.pop('opening', None)
+        h.save(meta)
         raise
+    meta.pop('opening', None)
     meta['ready'] = True
     h.save(meta)
     key.unlink()
-    print('公開待機を確認しました。https://' + ip + '/')
-    print('12月18日10時の実アクセスと、公開後のメール到着・管理者ログインは別途確認してください。')
+    status('一般公開後のHTTPS検査に成功しました。' if state == 'live' else '公開待機を確認しました。')
+    print('https://' + ip + '/')
+    print('公開後のメール到着と管理者ログインは別途確認してください。')
 
 
 def main():
     os.umask(0o077)
     os.chdir(ROOT)
-    check(datetime.now(timezone.utc) < START, '公開開始前の新規構築にのみ使用できます。')
+    phase()
     h = helpers()
     files = verified()
     mail = private_settings(h)
@@ -205,16 +307,28 @@ def main():
         meta = json.loads(h.META.read_text()) if h.META.exists() else None
         if inst:
             h.owned(inst, meta, account)
-            check(not meta.get('ready') and inst['state']['name'] == 'running', '公開設定済みまたは停止中です。')
+            check(inst['state']['name'] == 'running', 'サーバーが稼働中ではありません。')
+            if meta.get('ready') or meta.get('opening'):
+                check(inst.get('publicIpAddress') == meta.get('ip') and meta.get('ip'), '公開IPが異なります。')
+                state = verify_https(meta['ip'])
+                print('一般公開中です。' if state == 'live' else '公開待機中です。', 'https://' + meta['ip'] + '/')
+                return
+            ports = h.ls('get-instance-port-states', '--instance-name', NAME)['portStates']
+            check(not any(p['state'] == 'open' and p['fromPort'] <= 443 <= p['toPort']
+                          and p['protocol'] in ('tcp', 'all', '-1') for p in ports),
+                  '既存のHTTPSポートが開いています。運用中のサーバーを保護するため再構築を中止しました。')
+            status('作成済みの本番サーバーと照合しました。同じ1台で準備を再開します。')
         else:
             check(not meta, '前の構築記録があります。二重作成を防ぐため中断します。')
             zone, image, plan = h.choose()
-        print('シドニーに公開用Lightsailを1台構築します。既存のスナップショットは変更しません。')
-        print('月額上限24 USDのプランで無料クレジットを使用します。作成直後は標準の通信規則が適用されます。')
+            print('シドニーに公開用Lightsailを1台構築します。既存のスナップショットは変更しません。')
+            print('作成直後は標準の通信規則が適用されます。')
+        print('無料プランのクレジットを使用します。')
         print('個人情報を含まない銘柄・診断データ、公開窓口、Gmail送信設定を転送します。')
         print('IP証明書の取得には https://letsencrypt.org/repository/ の規約への同意が必要です。')
         status('証明書の規約確認待ち')
-        if input('規約に同意して12月18日10時の一般公開を設定する場合は「公開準備」と入力 > ').strip() != '公開準備':
+        print('検査に合格すると、12月18日10時以降は直ちに一般公開します。終了は1月18日午前0時です。')
+        if input('規約に同意して進める場合は「公開準備」と入力 > ').strip() != '公開準備':
             status('公開準備の入力がなかったためAWSは変更していません。')
             return
         print('認証アプリの設定キーや確認コードは共有しないでください。')
@@ -227,6 +341,7 @@ def main():
         check(cert.exists() and priv.exists(), 'バックアップ鍵を確認してください。')
         budget(h, account)
         check(h.identity() == account and h.client_ip() == client, '接続環境が変わりました。')
+        phase()
         if not inst:
             check(not h.find(), '同名サーバーがあります。')
             meta = dict(account=account, tag=secrets.token_hex(16), ready=False)
@@ -243,5 +358,5 @@ if __name__ == '__main__':
         status('準備を中断しました。' + type(exc).__name__)
         print('詳細',str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
         if (STATE / 'instance.json').exists():
-            print('作成済みのサーバーは削除までクレジットを使用します。Lightsailで状態を確認してください。')
+            print('このMacにサーバーの作成記録があります。Lightsailで稼働状態とAWS SettingsのBillingを確認してください。')
         sys.exit(1)
