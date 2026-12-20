@@ -362,6 +362,17 @@ CREATE TABLE IF NOT EXISTS member_search_interests (
   CONSTRAINT fk_member_search_interests_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 利用後アンケート。回答者情報や診断結果への参照は持たない。
+CREATE TABLE IF NOT EXISTS survey_responses (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  found_sake TINYINT UNSIGNED NOT NULL CHECK (found_sake BETWEEN 1 AND 6),
+  reason_agreement TINYINT UNSIGNED NOT NULL CHECK (reason_agreement BETWEEN 1 AND 7),
+  ease_of_choice TINYINT UNSIGNED NOT NULL CHECK (ease_of_choice BETWEEN 1 AND 6),
+  experience TINYINT UNSIGNED NOT NULL CHECK (experience BETWEEN 1 AND 3),
+  feedback VARCHAR(500) NULL,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---------- Initial master and diagnosis data ----------
 
 START TRANSACTION;

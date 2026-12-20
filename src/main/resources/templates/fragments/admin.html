@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title th:text="|${title} - 管理画面 - 一升の出会い|"></title>
+  <link rel="icon" type="image/png" th:href="@{/images/site-icon.png}">
   <link rel="stylesheet" th:href="@{/css/style.css}">
   <link rel="stylesheet" th:href="@{/css/admin.css}">
 </head>
@@ -29,6 +30,10 @@
     <a th:href="@{/admin/guest-funnel}" th:attr="aria-current=${current == 'guests'} ? 'page' : null">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h20l-8 10v5l-4 2v-7Z"/></svg>
       ゲスト集計
+    </a>
+    <a th:href="@{/admin/survey}" th:attr="aria-current=${current == 'survey'} ? 'page' : null">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 4H4v18h16V4h-4M8 2h8v4H8zM8 11l2 2 5-4M8 17h8"/></svg>
+      アンケート
     </a>
   </nav>
   <h1 th:text="${title}"></h1>

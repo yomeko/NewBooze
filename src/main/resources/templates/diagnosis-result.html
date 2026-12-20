@@ -149,6 +149,7 @@
   </details>
 
   <section th:replace="~{fragments/taste-card :: tasteCard(${tasteCardDate}, ${tendencies}, ${tasteCardFavorites})}"></section>
+  <p class="survey-invitation">気になる一本は見つかりましたか？<a class="button" th:href="@{/survey}">利用後アンケートに回答する（全5問）</a></p>
   <a class="button" th:href="@{/diagnosis}">もう一度診断する</a>
 </main>
 

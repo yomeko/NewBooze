@@ -15,7 +15,7 @@ public class AuthenticationRateLimitFilter extends OncePerRequestFilter {
     private static final Set<String> PATHS = Set.of("/login", "/signup", "/forgot-password",
             "/reset-password", "/verify-email", "/verify-email/resend",
             "/passkeys/options", "/passkeys/login", "/mypage/passkeys/options",
-            "/mypage/passkeys/register", "/mypage/passkeys/remove", "/guest/start", "/diagnosis/save-guest", "/diagnosis/result");
+            "/mypage/passkeys/register", "/mypage/passkeys/remove", "/guest/start", "/diagnosis/save-guest", "/diagnosis/result", "/survey");
     private final AuthenticationRateLimiter limiter;
 
     private final SecurityEvents events;

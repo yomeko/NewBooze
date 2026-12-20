@@ -1269,7 +1269,8 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 
 /* ホームの見出しをゴシック体に統一し、装飾の影を外す。 */
 .topics > .section-heading h2, .news h2 { font-family: 'Zen Kaku Gothic New', sans-serif; font-size: clamp(28px, 4vw, 40px); font-weight: 700; letter-spacing: .06em; }
-.news-empty { margin: 0; padding: 24px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted, #626a65); }
+.survey-invitation { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; max-width: none; margin: 24px 0; padding: 24px 0; border-block: 1px solid var(--line); }
+.survey-invitation .button { color: var(--seiran); border-color: currentColor; text-align: center; }
 .home-page .button, .home-page .sake-card, .home-page .sake-card:hover, .home-page .header-search:focus-within,
 .gacha-page .button, .gacha-page .sake-card, .gacha-page .sake-card:hover { box-shadow: none; }
 

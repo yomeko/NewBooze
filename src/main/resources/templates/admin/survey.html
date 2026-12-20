@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/admin :: head('利用後アンケート')}"></head>
+<body>
+<header th:replace="~{fragments/site-header :: siteHeader('admin')}"></header>
+<main class="admin-page">
+  <header th:replace="~{fragments/admin :: header('survey', '利用後アンケート', '受け付けたすべての回答を集計しています。自由記述は管理者だけが確認できます。')}"></header>
+  <p class="admin-notice error" role="alert" th:if="${report == null}">回答を取得できませんでした。時間をおいて<a th:href="@{/admin/survey}">再読み込み</a>してください。</p>
+  <th:block th:if="${report != null}">
+    <section class="admin-panel">
+      <div class="admin-panel-heading">
+        <h2>回答状況</h2>
+        <a th:href="@{/survey}">回答画面を開く</a>
+      </div>
+      <p class="admin-rate"><strong th:text="|${report.total}件|"></strong>
+        <a href="#comments" th:if="${report.total > 0}" th:text="|うち自由記述 ${report.comments.totalElements}件|"></a>
+      </p>
+      <p class="admin-empty-state" th:if="${report.total == 0}">まだ回答はありません。</p>
+      <p class="field-help" th:if="${report.total > 0}">各選択肢の割合は、回答総数を分母に小数第1位まで表示しています。「判断できない」「推薦理由を見ていない」も含みます。</p>
+    </section>
+    <th:block th:if="${report.total > 0}">
+      <div class="admin-analytics-grid survey-results">
+        <section class="admin-panel" th:each="result, q : ${report.results}">
+          <h2 th:id="|survey-q${q.count}|" th:text="|Q${q.count}　${result.question}|"></h2>
+          <table th:attr="aria-labelledby=|survey-q${q.count}|">
+            <thead><tr><th scope="col">選択肢</th><th scope="col">件数</th><th scope="col">割合</th></tr></thead>
+            <tbody>
+              <tr th:each="choice : ${result.choices}">
+                <th scope="row"><span th:text="${choice.label}"></span>
+                  <progress aria-hidden="true" th:value="${choice.count}" th:max="${report.total}"></progress>
+                </th>
+                <td th:text="${choice.count}"></td>
+                <td th:text="${choice.percent}"></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+      <section id="comments" class="admin-panel" tabindex="-1" th:with="comments=${report.comments}">
+        <h2 th:text="|Q5　${feedbackQuestion}|"></h2>
+        <p class="admin-empty-state" th:if="${comments.empty}">自由記述はまだありません。</p>
+        <p class="admin-report-comment" th:each="comment : ${comments.content}" th:text="${comment}"></p>
+        <nav class="pagination" aria-label="自由記述のページ" th:if="${comments.totalPages > 1}">
+          <a th:if="${comments.hasPrevious()}" th:href="@{/admin/survey(page=${comments.number - 1})} + '#comments'">前へ</a>
+          <span th:text="|${comments.number + 1} / ${comments.totalPages} ページ|"></span>
+          <a th:if="${comments.hasNext()}" th:href="@{/admin/survey(page=${comments.number + 1})} + '#comments'">次へ</a>
+        </nav>
+      </section>
+    </th:block>
+  </th:block>
+</main>
+<script th:src="@{/js/main.js}"></script>
+</body>
+</html>

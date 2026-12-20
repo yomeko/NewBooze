@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>利用後アンケート | 一升の出会い</title>
+  <link rel="icon" type="image/png" th:href="@{/images/site-icon.png}">
+  <link rel="stylesheet" th:href="@{/css/style.css}">
+  <link rel="stylesheet" th:href="@{/css/survey.css}">
+</head>
+<body>
+<header th:replace="~{fragments/site-header :: siteHeader('survey')}"></header>
+<main class="survey-page">
+  <p class="eyebrow">卒業研究へのご協力</p>
+  <h1>利用後アンケート</h1>
+
+  <section th:if="${submitted}" class="survey-complete">
+    <h2>ご回答ありがとうございました</h2>
+    <p>回答を受け付けました。いただいたご意見は、卒業研究で日本酒の選びやすさを調べるために使います。</p>
+    <div class="actions">
+      <a class="button primary" th:href="@{/search}">日本酒をさがす</a>
+      <a class="button" th:href="@{/}">ホームへ戻る</a>
+    </div>
+  </section>
+
+  <th:block th:unless="${submitted}">
+    <p class="survey-intro">「一升の出会い」で日本酒を探した感想をお聞かせください。</p>
+    <p>20歳以上の方を対象とした任意のアンケートです。<a th:href="@{/diagnosis}">日本酒診断</a>や銘柄の詳細をご覧になった後に、最も近いものを1つずつお選びください。</p>
+    <p class="survey-note">全5問・ログイン不要。回答は匿名で集計し、卒業研究に使います。<a th:href="@{/privacy#privacy-survey}">回答の取り扱い</a></p>
+
+    <form th:action="@{/survey}" th:object="${survey}" method="post" autocomplete="off">
+      <p class="survey-alert" role="alert" tabindex="-1" autofocus th:if="${saveFailed}">回答を保存できませんでした。少し時間をおいて、もう一度送信してください。</p>
+      <p class="survey-alert" role="alert" tabindex="-1" autofocus th:if="${#fields.hasAnyErrors()}">入力内容を確認してください。該当する質問にエラーを表示しています。</p>
+      <fieldset th:each="question, q : ${questions}" th:with="invalid=${#fields.hasErrors(question.field)}"
+                th:classappend="${invalid} ? 'survey-error'" th:attr="aria-describedby=${invalid} ? |${question.field}-error| : null">
+        <legend><span th:text="|Q${q.count}|"></span><span class="survey-required">必須</span>
+          <span class="survey-prompt" th:text="${question.text}"></span>
+        </legend>
+        <p class="survey-alert" th:if="${invalid}" th:id="|${question.field}-error|">選択肢から1つ選んでください。</p>
+        <div class="survey-choices" th:classappend="${q.last} ? 'survey-experience'">
+          <label th:each="option, item : ${question.options}" th:classappend="${item.count > 5} ? 'survey-other'">
+            <input type="radio" th:field="*{__${question.field}__}" th:value="${item.count}" required>
+            <span th:text="${option}"></span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="survey-feedback">
+        <label for="feedback"><span>Q5</span><span class="survey-optional">任意</span>
+          <span class="survey-prompt" th:text="${feedbackQuestion}"></span>
+        </label>
+        <p id="feedback-hint" class="survey-note">500文字以内で、氏名や連絡先など個人がわかる情報は書かないでください。</p>
+        <p class="survey-alert" th:if="${#fields.hasErrors('feedback')}" id="feedback-error">500文字以内で入力してください。</p>
+        <textarea th:field="*{feedback}" rows="5" maxlength="500" th:attr="aria-describedby=${#fields.hasErrors('feedback')} ? 'feedback-hint feedback-error' : 'feedback-hint'"></textarea>
+      </div>
+      <p class="survey-note">回答は会員情報や診断履歴に結び付けません。送信後に個別の回答を確認・変更することはできません。</p>
+      <div class="actions">
+        <button type="submit" class="button primary">回答を送信する</button>
+        <a class="button" th:href="@{/}">回答せずに戻る</a>
+      </div>
+    </form>
+  </th:block>
+</main>
+<footer><strong>20歳未満の飲酒は禁止されています。</strong><span>一升の出会い — 日本酒との新しい出会い</span></footer>
+<script th:src="@{/js/main.js}"></script>
+</body>
+</html>

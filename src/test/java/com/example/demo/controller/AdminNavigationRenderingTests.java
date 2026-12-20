@@ -32,6 +32,7 @@ class AdminNavigationRenderingTests {
     private final UserRepository users = mock(UserRepository.class);
     private final DrinkPostService posts = mock(DrinkPostService.class);
     private final GuestService guests = mock(GuestService.class);
+    private final SurveyService surveys = mock(SurveyService.class);
     private final AnalyticsService analytics = mock(AnalyticsService.class);
     private MockMvc mvc;
 
@@ -50,22 +51,23 @@ class AdminNavigationRenderingTests {
                 mock(SakeImageService.class), mock(SakePageService.class), mock(BreweryRepository.class),
                 mock(TagRepository.class), mock(SakeTagRepository.class));
         mvc = MockMvcBuilders.standaloneSetup(admin, new AdminAnalyticsController(analytics),
-                new AdminPostReportController(posts),
+                new AdminPostReportController(posts), new SurveyController(surveys),
                 new GuestFunnelController(guests), new SakeCollectionController(mock(SakeCatalogService.class),
                         mock(SakeCollectionService.class))).setViewResolvers(views).build();
         when(analytics.dashboard()).thenReturn(new AnalyticsService.Dashboard(0, 0, 0, List.of(), List.of(), List.of()));
         when(users.findByNameContainingIgnoreCase(eq(""), any())).thenReturn(Page.empty());
         when(posts.reportQueue(0)).thenReturn(Page.empty());
+        when(surveys.report(0)).thenReturn(new SurveyService.Report(0, List.of(), Page.empty()));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/admin", "/admin/sake/new", "/admin/users", "/admin/post-reports", "/admin/guest-funnel"})
+    @ValueSource(strings = {"/admin", "/admin/sake/new", "/admin/users", "/admin/post-reports", "/admin/guest-funnel", "/admin/survey"})
     void showsAllManagementLinksAndMarksOnlyTheCurrentPage(String path) throws Exception {
         String html = render(path);
         assertThat(html).containsOnlyOnce("class=\"admin-nav\"").containsOnlyOnce("href=\"/css/admin.css\"");
         String menu = html.substring(html.indexOf("class=\"admin-nav\"")).split("</nav>", 2)[0];
         assertThat(menu).doesNotContain("/pairings", "おつまみ・酒器").containsSubsequence("href=\"/admin\"", "href=\"/admin/sake/new\"", "href=\"/admin/users\"",
-                "href=\"/admin/post-reports\"", "href=\"/admin/guest-funnel\"")
+                "href=\"/admin/post-reports\"", "href=\"/admin/guest-funnel\"", "href=\"/admin/survey\"")
                 .containsOnlyOnce("aria-current=\"page\"")
                 .containsPattern("<a(?=[^>]*href=\"" + path + "\")(?=[^>]*aria-current=\"page\")[^>]*>");
     }
@@ -77,6 +79,7 @@ class AdminNavigationRenderingTests {
     }
 
     @Test void showsEmptyListsAndInvalidDateRange() throws Exception {
+        assertThat(render("/admin/survey")).contains("まだ回答はありません。").doesNotContain("回答を取得できません");
         assertThat(render("/admin/users")).contains("該当するユーザーがいません。");
         assertThat(render("/admin/post-reports")).contains("対応待ちの通報はありません。");
         assertThat(render("/admin/guest-funnel")).contains("この期間に集計対象となる利用はまだありません。");

@@ -1,6 +1,8 @@
 # 既存DBを残して作り直す
 
-`create_issho_no_deai.sql` は、新しい `issho_no_deai` DBに全30テーブルと初期データを作成します。既存の `newbooze` DBは削除・変更しません。
+`create_issho_no_deai.sql` は、新しい `issho_no_deai` DBに全31テーブルと初期データを作成します。既存の `newbooze` DBは削除・変更しません。
+
+既存DBに利用後アンケートだけを追加する場合は、接続先とバックアップを確認し、[差分SQL](survey_schema.sql) を適用してください。[導入と確認の手順](../docs/GUEST_DISCOVERY.md#利用後アンケート) に従い、回答用の表と管理画面を確認します。
 
 XAMPP付属のMySQLクライアントでこのファイルを読み込んでください。`--force` は指定しないでください。同名DBがすでにある場合は停止するため、別の未使用DB名に `CREATE DATABASE` と `USE` の両方を変更してから実行します。
 

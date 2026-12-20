@@ -26,6 +26,8 @@ class PublicCatalogTests(unittest.TestCase):
         self.assertNotIn("pairing_items", sql)
         self.assertEqual(sql.count("INSERT INTO `sake` "), 11)
         self.assertNotIn("INSERT INTO `users`", sql)
+        self.assertIn("CREATE TABLE IF NOT EXISTS survey_responses", sql)
+        self.assertNotIn("INSERT INTO `survey_responses`", sql)
         self.assertLess(sql.index("INSERT INTO `sake`"), sql.index("INSERT INTO `sake_tags`"))
 
     def test_preserves_imported_urls_only_in_new_catalog(self):
@@ -45,6 +47,7 @@ class PublicCatalogTests(unittest.TestCase):
 
     def test_refuses_seed_and_unrelated_data(self):
         for data in (fixture(10), fixture(11) + "\nINSERT INTO `pairing_items` (`id`) VALUES (1);", fixture(11) + "\nINSERT INTO `users` (`id`) VALUES (1);",
+                     fixture(11) + "\nINSERT INTO `survey_responses` (`id`) VALUES (1);",
                      fixture(11) + "\nUSE another;"):
             with self.assertRaises(ValueError):
                 build(data)

@@ -85,6 +85,22 @@ class AuthenticationRateLimitFilterTests {
         assertThat(handled.get()).isEqualTo(31);
     }
 
+    @Test void surveyLimitIsSeparateFromDiagnosisAndAllowsReading() throws Exception {
+        var handled = new AtomicInteger();
+        for (int i = 0; i < 31; i++) {
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request("POST", "/survey"), response, (req, res) -> handled.incrementAndGet());
+            if (i == 30) {
+                assertThat(response.getStatus()).isEqualTo(429);
+                assertThat(response.getHeader("Retry-After")).isNotBlank();
+            }
+        }
+        assertThat(handled.get()).isEqualTo(30);
+        filter.doFilter(request("GET", "/survey"), new MockHttpServletResponse(), (req, res) -> handled.incrementAndGet());
+        filter.doFilter(request("POST", "/diagnosis/result"), new MockHttpServletResponse(), (req, res) -> handled.incrementAndGet());
+        assertThat(handled.get()).isEqualTo(32);
+    }
+
     private MockHttpServletRequest request(String method, String path) {
         var request = new MockHttpServletRequest(method, path);
         request.setRemoteAddr("192.0.2.1");

@@ -47,9 +47,9 @@ node --test src/test/js/*.test.cjs >build/release/js.log
 python3 -m unittest discover -s scripts/tests >build/release/python.log 2>&1
 echo '3/4 日本酒6,230件の移行用SQLを作成します。会員・投稿・履歴は対象外です。'
 python3 scripts/prepare-catalog.py "$work"
-echo '4/4 検証用DBに移行SQLを読み込み、会員0件・日本酒6,230件・旧表なしを照合します。'
+echo '4/4 検証用DBに移行SQLを読み込み、会員・アンケート回答0件、日本酒6,230件、旧表なしを照合します。'
 sed 's/^`*CREATE DATABASE `issho_no_deai`/CREATE DATABASE `nb_catalog_check`/;s/^USE `issho_no_deai`;/USE `nb_catalog_check`;/' "$work/catalog.sql" | "${db[@]}" --local-infile=0 --binary-mode
-[[ "$("${db[@]}" nb_catalog_check -e "SELECT (SELECT COUNT(*) FROM sake)=6230 AND (SELECT COUNT(*) FROM users)=0 AND COUNT(*)=30 AND SUM(table_name='pairing_items')=0 FROM information_schema.tables WHERE table_schema=DATABASE()")" = 1 ]]
+[[ "$("${db[@]}" nb_catalog_check -e "SELECT (SELECT COUNT(*) FROM sake)=6230 AND (SELECT COUNT(*) FROM users)=0 AND (SELECT COUNT(*) FROM survey_responses)=0 AND COUNT(*)=31 AND SUM(table_name='pairing_items')=0 FROM information_schema.tables WHERE table_schema=DATABASE()")" = 1 ]]
 install -m 600 "$work/catalog.sql" build/release/catalog.sql
 shasum -a 256 build/libs/*SNAPSHOT.jar build/release/catalog.sql >build/release/verified.sha256
 echo '公開候補のテストとDB移行試験が完了しました。AWSは変更していません。'

@@ -1,16 +1,16 @@
 # 一升の出会い 内部設計書
 
-版数 第3.0版（公開反映）　更新日 2026年12月18日
+版数 第3.1版　更新日 2026年12月21日
 
-本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは30テーブルで、2026年11月18日時点の22テーブルにゲストの保存・移行集計と会員の検索タグを管理する7テーブルと、会員用パスキーを1テーブル追加した。
+本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは31テーブルで、2026年11月18日時点の22テーブルに、ゲストの保存・移行集計と会員の検索タグを管理する7テーブル、会員用パスキーと利用後アンケートの各1テーブルを追加した。
 
-確認基準日：2026年12月18日。公開に使用したコードと作成SQLを照合した。公開サイトの応答、隔離環境での試験、移行の確認記録はPUBLIC_RELEASE_CHECK.mdを参照する。
+確認基準日　2026年12月21日。利用後アンケートは隔離環境で確認した。12月18日の公開版には含まれていない。公開時の確認記録はPUBLIC_RELEASE_CHECK.mdを参照する。
 
 ## 1 文書の位置づけ
 
 ### 1.1 目的と対象
 
-要件定義書 第3.3版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第2.1版、DB設計は第0.7版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第3.4版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第2.2版、DB設計は第0.8版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
@@ -49,9 +49,9 @@ JPAは基本情報と会員等を扱い、JdbcTemplateはレビューの登録�
 | パッケージ | 主なクラスと役割 |
 |---|---|
 | com.example.demo | IsshoNoDeaiApplication |
-| controller | Home、Gacha、SakeSearch、Diagnosis、Auth、MyPage、Guest、GuestFunnel、Admin、AdminPostReport等 |
-| service | SakeCatalog、SakeDiscovery、SakePage、SakeInteraction、ProductImagePublication、EmailVerification、PasswordReset、Analytics、Guest、SearchRecommendation、CatalogMedia等 |
-| repository | Spring Data JPA Repository 17クラスとJdbcTemplateのAnalyticsRepository、GuestRepository、MemberSearchInterestRepository |
+| controller | Home、Gacha、SakeSearch、Diagnosis、Auth、MyPage、Guest、GuestFunnel、Survey、Admin、AdminPostReport等 |
+| service | SakeCatalog、SakeDiscovery、SakePage、SakeInteraction、ProductImagePublication、EmailVerification、PasswordReset、Analytics、Guest、Survey、SearchRecommendation、CatalogMedia等 |
+| repository | Spring Data JPA Repository 17クラスとJdbcTemplateのAnalyticsRepository、GuestRepository、MemberSearchInterestRepository、SurveyRepository |
 | entity | JPA Entity 17クラスと複合IDクラス |
 | model | 表示用Sake、詳細紹介SakePage、旧診断モデル |
 | dto | SakePageDto、診断表示、入力フォーム、TastePresentation、日別PVのPageViewChart |
@@ -65,7 +65,7 @@ src/passkeys/javaのPasskeyController、MemberCredentials、PasskeyViewは-Ppass
 
 ### 3.1 方針とテーブル一覧
 
-DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。作成SQLの30テーブルのうち、レビュー・詳細紹介・集計・ゲストの保存・会員の検索タグなどはJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
+DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validateはEntityに対応する構造を検証する。起動時にテーブルを作成・変更しない。作成SQLの31テーブルのうち、レビュー・詳細紹介・集計・ゲストの保存・会員の検索タグなどはJDBCで扱う。JPAの検証だけではJDBC専用テーブルの適用確認にならない。
 
 | テーブル | 主キー | 主な役割 |
 |---|---|---|
@@ -99,6 +99,7 @@ DDLをdata/create_issho_no_deai.sqlで管理し、Hibernateのddl-auto=validate�
 | guest_signup_links | user_id | 登録開始ブラウザと認証待ち会員の対応 |
 | guest_funnel_daily | started_on | 利用開始日別の集計 |
 | member_search_interests | user_idとtag_id | 会員の明示検索タグと最終日 |
+| survey_responses | id | 匿名の利用後アンケート。会員やゲストへの外部キーは持たない |
 
 ### 3.2 関係と制約
 
@@ -120,13 +121,15 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 
 | 画面とテンプレート | 主要内容 |
 |---|---|
-| ホーム home.html | 診断・検索、3トピック、NEWS（お知らせがない場合は空表示）、ガイド導線、ランダム1件と類似メジャー1件 |
+| ホーム home.html | 診断・検索、3トピック、NEWSの利用後アンケート案内、ガイド導線、ランダム1件と類似メジャー1件 |
 | お酒ガチャ gacha.html | 既存抽選・比較・出典、抽選前画面、会員別抽選、最大10回分保持、上部の再抽選、鏡開きと演出設定、用語の開閉 |
 | ガイド guide.html | 6段階の目次・本文・次の段階・出典、銘柄と元画面への戻り先 |
 | 検索 search.html | 現在の検索条件の表示・保持、条件解除、6件のページング |
 | 商品 detail.html | 基本情報と容量別価格、紹介、タグ、購入先、レビューとお気に入り |
 | 診断 diagnosis.html | 共通4問＋回答別0〜2問、中立回答、戻る・次へ、経路変更時の不要回答破棄、離脱確認 |
 | 結果 diagnosis-result.html | 先頭候補と保存入口、他候補の短い比較一覧、容量価格、保存方法と開閉式の傾向・回答説明 |
+| 利用後アンケート survey.html | ログイン不要の5問、入力エラー、回答済みの表示 |
+| アンケート集計 admin/survey.html | 選択肢別の件数・割合、自由記述の一覧とページ送り |
 | 認証 auth配下 | ログイン、会員登録、メール認証の確認・完了・再送、パスワード再設定の要求・確定 |
 | マイページ mypage.html | 保存された嗜好と過去タグ保持の説明、お気に入り、プロフィール |
 | 診断履歴 diagnosis-history.html | 本人の診断日時と設問・回答 |
@@ -139,7 +142,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 
 ### 4.2 共通UIと導線
 
-共通のsite-headerと標準dialogのその他メニューを全画面で使う。600px以下では検索入力を省き、検索・診断・初心者ガイドの3つを主ナビに残す。ほかの入口はメニューへまとめ、会員限定表示とログインの目的案内を付ける。ヘッダーのフォーカス枠は金色にする。メニューは枠・文字のない2本線とし、マウスホバーで非モーダル表示する。ボタンからメニューへ移動中は180msの猶予を設け、外へ移動すると閉じる。タッチ・クリックでも開く。Enter・Space・下矢印ではホバー表示中もメニューにフォーカスを移す。閉じるボタン・Escape・外側クリックで閉じ、キー操作ではボタンにフォーカスを戻す。ナビ上部の罫線とヘッダー・メニュー・ホームカードの装飾影は表示しない。ホームのTOPICSとNEWSの見出しはゴシック体とし、NEWSの内容がない場合は「現在、お知らせはありません。」を表示する。初心者ガイドはホームと共通メニューから開き、商品詳細の選び方はchoose、保存はstore、開封はopenへ直接進める。ガイドは通常のアンカーリンクで、JSなしでも読める。
+共通のsite-headerと標準dialogのその他メニューを全画面で使う。600px以下では検索入力を省き、検索・診断・初心者ガイドの3つを主ナビに残す。ほかの入口はメニューへまとめ、会員限定表示とログインの目的案内を付ける。ヘッダーのフォーカス枠は金色にする。メニューは枠・文字のない2本線とし、マウスホバーで非モーダル表示する。ボタンからメニューへ移動中は180msの猶予を設け、外へ移動すると閉じる。タッチ・クリックでも開く。Enter・Space・下矢印ではホバー表示中もメニューにフォーカスを移す。閉じるボタン・Escape・外側クリックで閉じ、キー操作ではボタンにフォーカスを戻す。ナビ上部の罫線とヘッダー・メニュー・ホームカードの装飾影は表示しない。ホームのTOPICSとNEWSの見出しはゴシック体とし、NEWSには利用後アンケートの案内と回答画面へのリンクを表示する。初心者ガイドはホームと共通メニューから開き、商品詳細の選び方はchoose、保存はstore、開封はopenへ直接進める。ガイドは通常のアンカーリンクで、JSなしでも読める。
 
 スマートフォン用の非表示・ドロップダウン指定は.site-header .main-navに限定する。検索のページ送りは現在ページと次の5ページまでの最大6番号と前後の移動リンクを1行で表示する。末尾は残りの番号だけを表示し、幅が足りない場合はボタンの余白を保って横スクロールできる。現在ページにaria-currentを付ける。設定画面のマイページに戻るリンクも全幅で表示する。
 
@@ -215,6 +218,7 @@ AuthenticationRateLimitFilterはCSRF確認後、認証・SMTP送信より前に�
 | /verify-email | IPごと20回／15分 |
 | /guest/start、/diagnosis/save-guest | 2入口を合算してIPごと10回／15分 |
 | /diagnosis/result | 会員・匿名ともIPごと30回／15分 |
+| /survey | 診断と別にIPごと30回／15分 |
 
 超過はHTTP 429、待ち時間のRetry-After、no-storeと日本語案内を返す。AuthenticationRateLimiterはIPやログインIDの原文を保持せずSHA-256で管理キーを作り、最大20000件をプロセス内メモリーに保持する。満杯時は有効な制限を追い出さず、新しい要求を待たせる。再起動で記録は消え、複数インスタンスでは共有の制限機構が必要となる。IPはrequest.getRemoteAddr()を使い、X-Forwarded-For等を直接信用しない。単一プロキシのIPに全利用者が集約される構成では正当な利用も同じ制限になるため、公開前に信頼するプロキシと利用者IPの取得方法を決めて検証する。
 
@@ -237,6 +241,14 @@ PageViewAnalyticsConfig.PageViewInterceptorは、対象パスのControllerがHTM
 AdminAnalyticsControllerは/adminと/admin/でAnalyticsService.Dashboardを取得し、PageViewChart.from(dashboard.dailyViews())で描画座標と目盛りを作る。累計遷移数、累計・当日PV、銘柄トップ10、各タグの件数とトップ5は同じ表示用recordで渡す。PVは横軸を日付、縦軸をPVとする折れ線SVGをThymeleafで描画し、CSSで画面幅に合わせる。当日を含む直近14日間の0件の日も描き、標準details内の表で全14日分の正確な件数を示す。グラフと一覧の表示・開閉はJavaScriptを必要としない。タグごとのトップ5も標準detailsで開閉する。件数の定義とDB保存は変えず、再起動後も集計を引き継ぐ。
 
 転送・PV・管理トップの呼出側はDataAccessExceptionとTransactionExceptionを処理する。転送と表示は継続し、管理トップは取得失敗を0件に置き換えず案内を出す。失敗した集計の種類だけをログに残す。導入前や障害中の過去件数を復元する処理は設けない。
+
+### 5.7 利用後アンケート
+
+SurveyControllerはSurveyFormで選択範囲、各問の単一回答と自由記述の長さを確認する。エラーは入力内容を保持してHTTP 400で返す。送信時はセッション単位で排他制御し、SurveyServiceの保存が成功してから回答済みの印だけをセッションに記録する。成功後と再送信時はGET /surveyへ転送する。セッションが変わると再回答できる。
+
+SurveyRepositoryはJdbcTemplateで選択4問と任意の自由記述を1行に保存する。会員ID、ゲストID、セッションID、IP、回答時刻は記録しない。個別回答と診断・登録移行の照合は行わない。回答画面はPVの集計対象外とする。
+
+管理者の照会では、選択の組み合わせ別の件数から各選択肢の件数を求める。割合は全回答を分母として小数第1位まで表示する。自由記述は空白だけならNULLとし、本文は20件ずつ取得してHTMLエスケープする。保存・取得の障害はHTTP 503で案内し、回答内容をログに残さない。
 
 ## 6 エンドポイントと権限
 
@@ -274,6 +286,9 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | GET | /reset-password | 初回トークンをセッション内のフォームIDに紐付け、IDだけのURLでフォームを表示 |
 | POST | /reset-password | CSRF保護付きでフォームIDに対応する新パスワードを確定 |
 | POST | /logout | セッションからログアウト |
+| GETとPOST | /survey | 匿名・会員とも利用可能。GETで質問または完了画面を表示し、POSTで回答を保存 |
+
+利用後アンケートの送信には通常のCSRF保護と連続送信制限を適用する。
 
 対象なしは404画面で検索・トップへの戻り先を示す。ERROR転送のみ匿名で表示し、例外詳細は出さない。診断の回答が空・重複・未回答・別経路の混入なら保存せず説明付き質問画面を表示する。結果のIDが無効か、セッションまたは利用者が一致しない場合は説明付き質問画面へ戻す。
 
@@ -306,6 +321,7 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 |---|---|---|
 | GET | /admin、/admin/ | ADMIN、人気・閲覧数の集計と管理メニュー |
 | GET | /admin/guest-funnel | ADMIN、利用開始日別の登録・引き継ぎ集計 |
+| GET | /admin/survey | ADMIN、全件の集計と自由記述のページ指定 |
 | GET | /admin/users | ADMIN、keywordとpage、30件ずつ |
 | GETとPOST | /admin/sake/new | ADMIN、銘柄登録 |
 | GET | /admin/post-reports | ADMIN、対応待ち通報を20件ずつ確認 |
@@ -371,6 +387,8 @@ application-local.propertiesで接続設定を上書きできる。DB_USERNAME�
 
 人気・閲覧数集計は実際の接続先とバックアップを確認し、起動前にdata/analytics_schema.sqlで3テーブルを追加する。既存テーブルと行を変更・削除しない。定義の適用確認と公開経路での計測確認はANALYTICS.mdの手順で行う。
 
+利用後アンケートは、既存DBの接続先とバックアップを確認してからdata/survey_schema.sqlで回答表を追加する。新規DBの作成SQLには定義を含む。
+
 Gmail SMTPはsmtp.gmail.comの587番、認証有効、STARTTLS必須とし、接続・読み取り・書き込みのタイムアウトを各5000ミリ秒にする。送信元とアプリパスワードはGit管理外のapplication-local.propertiesへローカル入力し、scripts/configure-gmail.pyを使える。通常のGoogleログイン用パスワードは使わない。固定app.base-urlは開発環境でhttp://localhost:8080、公開環境では利用者が到達できるHTTPS URLを設定する。手順と実送信の確認項目はemail-verification.mdを参照する。
 
 AdminAccountInitializerは既定で無効。初回だけADMIN_BOOTSTRAP_ENABLED=trueとADMIN_EMAIL・ADMIN_PASSWORD・ADMIN_NAMEを設定する。メールアドレスと表示名を検証し、パスワードは12文字以上・UTF-8で72バイト以内、英大文字・英小文字・数字・記号のうち3種類以上とし、既知の既定値や単純な繰り返しを拒否する。同じメールアドレスが存在すればパスワード・権限を変更しない。制限した環境で一意のメールアドレスを持つ新管理者を作成し、動作確認後に初期作成を無効にして資格情報設定を除く。旧既定パスワードの管理者はログイン・セッションを拒否するがレコードは自動変更しないため、公開前に旧権限の解除などを明示的に行う。手順はadmin.mdとSECURITY.mdを参照する。
@@ -383,6 +401,8 @@ DBとuploads/sake、利用する外部JSONをバックアップする。接続�
 
 ### 8.2 検証と残課題
 
+2026年12月21日、隔離したMariaDBで回答表の追加と再適用、匿名回答と集計、権限の確認を行った。同じセッションから4件を同時に送信し、1件だけ保存されることを確認した。
+
 公開前の隔離環境でJUnit 411件、JavaScript 32件、Python 21件とJAR作成が成功した。検証DBで6,230件の日本酒データの移行を確認した。公開後はHTTPSの閲覧と、隔離環境のゲスト集計を確認した。
 
 Gradleの全テストでDB接続・表示・権限・保存・画像等を検証する。追加テストはメジャー候補限定、本人除外、タグ比率、同点、タグ不足、空・1件カタログ、匿名ガイドと比較画面を扱う。JSテストは診断、トピック、プロフィール画像を確認する。PC・スマートフォン幅で目次と比較表示を確認する。2026年12月7日は3役のAIによる評価・修正・検証を5回行い、全327テストとbootJarが成功した。記録はREVIEW_CYCLES_20261207.mdを参照する。実ユーザー評価、公開デプロイ、DBスキーマ適用は実施したと扱わない。
@@ -394,6 +414,8 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 残る確認は本番メールの実受信、管理者の認証後の操作、定期バックアップの実行、終了時の停止・削除、公開期間の利用者調査である。
 
 ## 9 改版履歴
+
+2026年12月21日　第3.1版　アンケートの保存、二重送信防止、権限と集計処理を追加。
 
 2026年12月18日　第3.0版の公開反映　本番構成、メール認証の共通化、廃止クラス、検証結果を反映。
 

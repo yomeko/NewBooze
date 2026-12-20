@@ -142,7 +142,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                     "/", "/gacha", "/guide", "/search", "/sake/**",
                     "/brewery-map", "/contact", "/categories", "/tags",
                     "/about", "/privacy", "/external-transmission",
-                    "/diagnosis/**", "/guest", "/guest/**",
+                    "/diagnosis/**", "/guest", "/guest/**", "/survey",
                     // 未認証の会員も認証・再送を利用できるよう公開する。POSTのCSRF保護は維持する。
                     "/passkeys/options", "/passkeys/login", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/verify-email/resend",
                     "/css/**", "/js/**", "/images/**"
