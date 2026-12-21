@@ -1268,9 +1268,39 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .term-popover button { cursor: pointer; padding: 8px 16px; }
 
 /* ホームの見出しをゴシック体に統一し、装飾の影を外す。 */
-.topics > .section-heading h2, .news h2 { font-family: 'Zen Kaku Gothic New', sans-serif; font-size: clamp(28px, 4vw, 40px); font-weight: 700; letter-spacing: .06em; }
+.topics > .section-heading h2 { font-family: 'Zen Kaku Gothic New', sans-serif; font-size: clamp(28px, 4vw, 40px); font-weight: 700; letter-spacing: .06em; }
 .survey-invitation { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; max-width: none; margin: 24px 0; padding: 24px 0; border-block: 1px solid var(--line); }
-.survey-invitation .button { color: var(--seiran); border-color: currentColor; text-align: center; }
+/* 診断や絞り込みの操作と区別し、説明を含む全体を押せるようにする。 */
+.survey-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  background: #fff3d9;
+  color: var(--seiran);
+  font-weight: 700;
+  text-decoration: none;
+}
+.survey-link small { color: #644718; font-size: 13px; }
+.survey-link:hover, .survey-link:focus-visible { background: #ffe5af; }
+.survey-link:is(:hover, :focus-visible) span { text-decoration: underline; }
+.hero .actions { flex-flow: row wrap; align-items: center; }
+.hero .actions .button { width: auto; }
+@media (max-height: 800px) {
+  .home-page .hero { padding-top: 48px; }
+}
+@media (max-width: 700px) {
+  .home-page .hero { padding-block: 28px 40px; }
+  .hero h1 { margin: 0 0 16px; }
+  .hero .actions { gap: 10px; margin-top: 20px; }
+  .hero .actions .button { flex: 1 1 0; padding-inline: 4px; font-size: clamp(13px, 4vw, 15px); }
+  .hero .actions .primary { flex-basis: 100%; font-size: 15px; }
+  .survey-link { width: 100%; gap: 6px; padding-inline: 6px; font-size: 15px; }
+}
 .home-page .button, .home-page .sake-card, .home-page .sake-card:hover, .home-page .header-search:focus-within,
 .gacha-page .button, .gacha-page .sake-card, .gacha-page .sake-card:hover { box-shadow: none; }
 
@@ -1518,7 +1548,7 @@ main.diagnosis { max-width: 794px; margin-inline: auto; padding-top: clamp(20px,
 #diagnosis-form .quiz-hint { font-size: .9rem; margin: 10px 0; }
 #diagnosis-form .quiz-controls { margin-top: 16px; }
 .quiz-cancel, .refine-shortcut { display: inline-block; padding: 10px 0; font-weight: 700; color: var(--red); }
-.diagnosis-result-page .refine-shortcut { margin: -10px 0 12px; }
+.result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: -10px 0 20px; }
 .diagnosis-result-page .quick-picks .recommendation-card { display: flex; flex-direction: column; grid-column: auto; gap: 14px; padding: clamp(16px, 3vw, 28px); border: 1px solid var(--line); border-top: 4px solid var(--red); }
 .diagnosis-result-page .quick-picks .featured { border-top-color: var(--gold); }
 .quick-picks .recommendation-summary h3 { font-size: clamp(22px, 3vw, 28px); }

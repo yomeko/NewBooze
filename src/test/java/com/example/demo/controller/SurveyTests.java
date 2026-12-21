@@ -33,6 +33,15 @@ class SurveyTests {
                 .param("easeOfChoice", "6").param("experience", "1");
     }
 
+    @Test void homeOffersSurveyWithMainActionsBeforeTopicsForGuestsAndMembers() throws Exception {
+        for (var request : java.util.List.of(get("/"), get("/").with(user("member").roles("USER")))) {
+            var html = mvc.perform(request).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertThat(html).containsSubsequence("class=\"site-menu-links\"", "href=\"/survey\"", "</dialog>",
+                    "class=\"hero\"", "class=\"actions\"", "href=\"/survey\"", "利用後アンケート", "匿名・全5問", "</section>", "TOPICS");
+        }
+    }
+
     @Test void guestCanAnswerOncePerSessionAndOnlyAdminsSeeEscapedComments() throws Exception {
         MockHttpSession session = new MockHttpSession();
         var before = surveys.report(0);

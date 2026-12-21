@@ -1,15 +1,15 @@
 # 一升の出会い 定義書一覧
 
-更新日　2026年12月21日
+更新日　2026年12月22日
 
-ゲストの自動保存を反映した4文書。提出用の旧版を残し、改版したWordと同名Markdownの本文を照合した。
+利用後アンケートの配置を要件定義書・外部設計書・内部設計書に反映した。DB設計書は第1.0版を据え置いた。提出用の旧版を残し、改版したWordと同名Markdownの本文を照合した。
 
 | 資料 | 最新版 | 直前の版 | Word | Markdown |
 |---|---|---|---|---|
-| 要件定義書 | 第3.5版 | 第3.4版 | [提出・編集用](REQUIREMENTS.docx) | [本文](REQUIREMENTS.md) |
-| 外部設計書 | 第2.3版 | 第2.2版 | [提出・編集用](EXTERNAL_DESIGN.docx) | [本文](EXTERNAL_DESIGN.md) |
-| 内部設計書 | 第3.2版 | 第3.1版 | [提出・編集用](INTERNAL_DESIGN.docx) | [本文](INTERNAL_DESIGN.md) |
-| DB設計書 | 第0.9版 | 第0.8版 | [提出・編集用](DB_DESIGN.docx) | [本文とER図](DB_DESIGN.md) |
+| 要件定義書 | 第3.7版 | 第3.6版 | [提出・編集用](REQUIREMENTS.docx) | [本文](REQUIREMENTS.md) |
+| 外部設計書 | 第2.5版 | 第2.4版 | [提出・編集用](EXTERNAL_DESIGN.docx) | [本文](EXTERNAL_DESIGN.md) |
+| 内部設計書 | 第3.4版 | 第3.3版 | [提出・編集用](INTERNAL_DESIGN.docx) | [本文](INTERNAL_DESIGN.md) |
+| DB設計書 | 第1.0版 | 第0.9版 | [提出・編集用](DB_DESIGN.docx) | [本文とER図](DB_DESIGN.md) |
 
 卒業研究フォルダの提出用Wordを同じ内容に更新した。公開確認と検証範囲は [一般公開の切り替えと復元試験](PUBLIC_RELEASE_CHECK.md) を参照。
 

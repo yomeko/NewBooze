@@ -21,7 +21,10 @@
   <h1 th:text="${hasPreferences} ? 'あなたへのおすすめ' : '気になる一本を見つける'">あなたへのおすすめ</h1>
 
   <p class="lead" th:text="${hasPreferences} ? '今回の回答に合いそうな銘柄を、理由と一緒にご案内します。' : '今回は味わいの傾向を絞りませんでした。特徴を比べながら候補を選んでみましょう。'"></p>
-  <a class="refine-shortcut" th:if="${refineId != null}" th:href="@{/diagnosis(refine=${refineId})}">あと3問で好みを絞り込む →</a>
+  <div class="result-actions">
+    <a class="refine-shortcut" th:if="${refineId != null}" th:href="@{/diagnosis(refine=${refineId})}">あと3問で好みを絞り込む →</a>
+    <a th:replace="~{fragments/survey-link :: surveyLink}"></a>
+  </div>
   <section aria-labelledby="recommendation-title" id="diagnosis-recommendations" tabindex="-1">
     <div class="section-heading recommendation-heading">
       <h2 id="recommendation-title" th:text="${!hasPreferences} ? '比べて選ぶ候補' : (${basic} ? '味の特徴を比べる' : '好みに近い順にご紹介')">まずはこの一本から</h2>
@@ -157,7 +160,7 @@
   </details>
 
   <section th:replace="~{fragments/taste-card :: tasteCard(${tasteCardDate}, ${tendencies}, ${tasteCardFavorites})}"></section>
-  <p class="survey-invitation">気になる一本は見つかりましたか？<a class="button" th:href="@{/survey}">利用後アンケートに回答する（全5問）</a></p>
+  <p class="survey-invitation">気になる一本は見つかりましたか？<a th:replace="~{fragments/survey-link :: surveyLink}"></a></p>
   <a class="button" th:href="@{/diagnosis}">もう一度診断する</a>
 </main>
 

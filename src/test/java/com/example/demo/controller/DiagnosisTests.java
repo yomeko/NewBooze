@@ -330,6 +330,9 @@ class DiagnosisTests {
         String html = mvc.perform(openResult(submitted).cookie(submitted.getResponse().getCookie(GuestAccess.COOKIE_NAME)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(html).containsSubsequence(
+                "<main", "href=\"/survey\"", "id=\"diagnosis-recommendations\"", "class=\"diagnosis-analysis\"",
+                "href=\"/survey\"", "</main>");
         org.assertj.core.api.Assertions.assertThat(html.indexOf("id=\"diagnosis-recommendations\""))
                 .isLessThan(html.indexOf("class=\"result-save\""))
                 .isLessThan(html.indexOf("class=\"diagnosis-analysis\""));

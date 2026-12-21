@@ -22,14 +22,14 @@
   <section class="hero">
     <div class="hero-copy">
       <h1><span class="hero-phrase">日本酒を</span><span class="hero-phrase">知らなくても、</span><br><span class="hero-phrase"><em>好きな一本</em>に</span><span class="hero-phrase">出会える</span></h1>
-      <p>気分や口当たりなどの簡単な質問から<br>あなたの好みに合いそうな日本酒をご案内します。</p>
+      <p>登録なしで、まずは3問。<br>結果を見てからさらに絞り込めます。</p>
     </div>
     <div class="actions">
       <a class="button primary" th:href="@{/diagnosis}">日本酒診断を始める</a>
       <a class="button" th:href="@{/search}">日本酒をさがす</a>
       <a class="button" sec:authorize="isAnonymous()" th:href="@{/guest}">このブラウザの記録</a>
+      <a th:replace="~{fragments/survey-link :: surveyLink}"></a>
     </div>
-    <p class="hero-note">まずは3問。登録なしで、結果を見てからさらに絞り込めます。</p>
   </section>
 
   <!-- 中央の記事と左右の次・前の記事を見せる。JavaScriptが無効でも記事本文はすべて読める。 -->
@@ -77,15 +77,6 @@
       </button>
     </div>
   </section>
-
-
-  <section class="section news" aria-labelledby="news-title">
-    <div class="section-heading">
-      <h2 id="news-title">NEWS</h2>
-    </div>
-    <p class="survey-invitation">卒業研究のため、日本酒を選んだ感想をお聞かせください。<a class="button" th:href="@{/survey}">利用後アンケートに回答する（全5問）</a></p>
-  </section>
-
   <section class="section guide-entry" aria-labelledby="guide-title">
     <h2 id="guide-title">最初の一本を、買うところから</h2>
     <p class="lead">購入場所 → 選び方 → 持ち帰り → 保存 → 開封 → 開封後。迷ったときに、順番に確認できます。</p>
