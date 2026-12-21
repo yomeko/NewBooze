@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -54,7 +55,7 @@ class DiagnosisTests {
         var choices = firstChoiceRoute();
         var preferences = diagnosis.aggregateAndPersist(choices, null);
         for (int i = 0; i < GuestService.MAX_DIAGNOSES; i++) {
-            org.junit.jupiter.api.Assertions.assertTrue(guests.saveDiagnosis(token, choices, preferences,
+            assertTrue(guests.saveDiagnosis(token, choices, preferences,
                     LocalDateTime.now().minusMinutes(GuestService.MAX_DIAGNOSES - i)));
         }
         var previous = guests.latestDiagnosis(token).orElseThrow();
@@ -78,7 +79,7 @@ class DiagnosisTests {
     // 診断画面に質問の進捗と戻る・次への操作が出ることを確認する。
     @Test void quizRendersProgressAndExplicitNavigation() throws Exception {
         mvc.perform(get("/diagnosis")).andExpect(status().isOk())
-                .andExpect(content().string(containsString("全6問中 1問目")))
+                .andExpect(content().string(containsString("全3問中 1問目")))
                 .andExpect(content().string(containsString("id=\"quiz-back\"")))
                 .andExpect(content().string(containsString("id=\"quiz-next\"")));
     }
@@ -209,37 +210,105 @@ class DiagnosisTests {
                 .andExpect(redirectedUrl("/diagnosis"));
     }
 
-    @Test void allBranchCombinationsAcceptOnlyTheirFourToSixAnswers() {
+    @Test void bothStagesRequireOneChoiceInOrderAndRejectCrossStageAnswers() {
         var bank = diagnosis.questions();
-        var core = bank.stream().filter(q -> q.conditionChoiceId() == null).toList();
-        org.junit.jupiter.api.Assertions.assertEquals(10, bank.size());
-        for (var first : core.getFirst().choices()) {
-            for (var sweet : core.getLast().choices()) {
-                java.util.List<Long> selected = new java.util.ArrayList<>(java.util.List.of(
-                        first.id(), core.get(1).choices().getFirst().id(), core.get(2).choices().getFirst().id(), sweet.id()));
-                bank.stream().filter(q -> q.conditionChoiceId() != null && selected.contains(q.conditionChoiceId()))
-                        .forEach(q -> selected.add(q.choices().getLast().id()));
-                org.junit.jupiter.api.Assertions.assertEquals(4 + (first.text().startsWith("まだわからない") ? 0 : 1)
-                        + (sweet.text().startsWith("まだわからない") ? 0 : 1), selected.size());
-                org.junit.jupiter.api.Assertions.assertTrue(diagnosis.validAnswers(selected));
-                var incomplete = new java.util.ArrayList<>(selected);
-                incomplete.removeLast();
-                org.junit.jupiter.api.Assertions.assertFalse(diagnosis.validAnswers(incomplete));
-                var duplicate = new java.util.ArrayList<>(selected);
-                duplicate.add(selected.getFirst());
-                org.junit.jupiter.api.Assertions.assertFalse(diagnosis.validAnswers(duplicate));
+        assertEquals(3, bank.size());
+        assertEquals(3, diagnosis.additionalQuestions().size());
+        for (var first : bank.getFirst().choices()) {
+            for (var second : bank.get(1).choices()) {
+                for (var third : bank.getLast().choices()) {
+                    var selected = List.of(first.id(), second.id(), third.id());
+                    assertTrue(diagnosis.validAnswers(selected));
+                    assertFalse(diagnosis.validAdditionalAnswers(selected));
+                    assertFalse(diagnosis.validAnswers(selected.reversed()));
+                    assertFalse(diagnosis.validAnswers(selected.subList(0, 2)));
+                    assertFalse(diagnosis.validAnswers(List.of(first.id(), first.id(), third.id())));
+                }
             }
         }
+        assertFalse(diagnosis.validAdditionalAnswers(null));
     }
 
+    @Test void guestCanRefineOwnThreeAnswersButCannotRefineAgainFromSix() throws Exception {
+        var cookie = new Cookie(GuestAccess.COOKIE_NAME, guests.start(null, false));
+        var submission = mvc.perform(post("/diagnosis/result").with(csrf()).cookie(cookie)
+                .param("choice", firstChoiceRoute().stream().map(String::valueOf).toArray(String[]::new))).andReturn();
+        var session = (MockHttpSession) submission.getRequest().getSession(false);
+        var result = mvc.perform(openResult(submission).cookie(cookie)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("定番の一本")))
+                .andExpect(content().string(containsString("新しい発見")))
+                .andExpect(model().attribute("basic", true)).andReturn();
+        var id = (String) result.getModelAndView().getModel().get("refineId");
+        var extra = diagnosis.additionalQuestions().stream().map(q -> q.choices().getFirst().id()).toList();
+        assertFalse(diagnosis.validAnswers(extra));
+        mvc.perform(get("/diagnosis").param("refine", id).session(session).cookie(cookie))
+                .andExpect(content().string(containsString("レモンのような酸味")))
+                .andExpect(content().string(not(containsString("甘いジュース"))));
+        mvc.perform(get("/diagnosis").param("refine", id).cookie(cookie)).andExpect(redirectedUrl("/diagnosis"));
+        mvc.perform(post("/diagnosis/result").with(csrf()).param("refine", id).session(session)
+                .param("choice", extra.stream().map(String::valueOf).toArray(String[]::new)))
+                .andExpect(redirectedUrl("/diagnosis"));
+        mvc.perform(post("/diagnosis/result").param("refine", id).session(session).cookie(cookie)
+                .param("choice", extra.stream().map(String::valueOf).toArray(String[]::new)))
+                .andExpect(status().isForbidden());
+        var refined = mvc.perform(post("/diagnosis/result").with(csrf()).param("refine", id)
+                .session(session).cookie(cookie).param("choice", extra.stream().map(String::valueOf).toArray(String[]::new)))
+                .andExpect(redirectedUrlPattern("/diagnosis/result?resultId=*")).andReturn();
+        var page = mvc.perform(openResult(refined).cookie(cookie)).andExpect(status().isOk())
+                .andExpect(model().attribute("refined", true)).andExpect(model().attributeDoesNotExist("refineId"))
+                .andExpect(content().string(containsString("甘いジュース")))
+                .andExpect(content().string(containsString("爽やかな酸味が好き"))).andReturn();
+        mvc.perform(get("/diagnosis").param("refine", (String)page.getModelAndView().getModel().get("resultId"))
+                .session(session).cookie(cookie)).andExpect(redirectedUrl("/diagnosis"));
+        var combined = new ArrayList<>(firstChoiceRoute());
+        combined.addAll(extra);
+        assertEquals(combined, guests.latestDiagnosis(cookie.getValue()).orElseThrow().choices());
+        mvc.perform(openResult(submission).cookie(cookie)).andExpect(model().attribute("basic", true));
+    }
+
+    @Test void memberRefinementUsesOnlyTheOwnersResultAndPreservesBothHistories() throws Exception {
+        var member = account();
+        var base = mvc.perform(post("/diagnosis/result").with(user(member)).with(csrf())
+                .param("choice", firstChoiceRoute().stream().map(String::valueOf).toArray(String[]::new))).andReturn();
+        var session = (MockHttpSession) base.getRequest().getSession(false);
+        var id = UriComponentsBuilder.fromUriString(base.getResponse().getRedirectedUrl())
+                .build().getQueryParams().getFirst("resultId");
+        var answers = diagnosis.additionalQuestions().stream()
+                .map(q -> q.choices().getFirst().id().toString()).toArray(String[]::new);
+        mvc.perform(post("/diagnosis/result").with(user(account())).with(csrf()).session(session)
+                .param("refine", id).param("choice", answers)).andExpect(redirectedUrl("/diagnosis"));
+        mvc.perform(post("/diagnosis/result").with(user(member)).with(csrf()).session(session)
+                .param("refine", id).param("choice", answers[0], answers[0], answers[1]))
+                .andExpect(view().name("diagnosis")).andExpect(model().attribute("diagnosisError", containsString("回答")));
+        var refined = mvc.perform(post("/diagnosis/result").with(user(member)).with(csrf()).session(session)
+                .param("refine", id).param("choice", answers)).andExpect(redirectedUrlPattern("/diagnosis/result?resultId=*")).andReturn();
+        mvc.perform(openResult(refined).with(user(member))).andExpect(model().attribute("refined", true));
+        mvc.perform(openResult(refined).with(user(member))).andExpect(model().attribute("refined", true));
+        entityManager.flush();
+        var history = diagnosis.history(member.getUserId(), org.springframework.data.domain.PageRequest.of(0, 10));
+        assertEquals(List.of(6, 3), history.getContent().stream().map(e -> e.answers().size()).toList());
+    }
+
+    @Test void recommendationUsesMatchingStandardAndDiscoveryButNeverForcesAZeroMatch() {
+        var picks = diagnosis.recommend(java.util.Map.of("甘口", 5, "フルーティー", 5));
+        assertEquals(2, picks.size());
+        assertTrue(picks.getFirst().major());
+        assertFalse(picks.getLast().major());
+        assertFalse(picks.stream().anyMatch(r -> r.matchingTags().isEmpty()));
+        assertFalse(diagnosis.recommend(java.util.Map.of("酸味", 5)).stream().anyMatch(r -> r.major()));
+        var ranked = diagnosis.recommend(java.util.Map.of("酸味", 5, "フルーティー", 5), true);
+        assertFalse(ranked.isEmpty());
+        assertEquals(ranked.stream().map(r -> r.score()).sorted(java.util.Comparator.reverseOrder()).toList(),
+                ranked.stream().map(r -> r.score()).toList());
+    }
 
     @Test void neutralCoreAnswersCompleteWithoutInventingATasteAndCanBeSaved() throws Exception {
-        var choices = diagnosis.questions().stream().filter(q -> q.conditionChoiceId() == null)
+        var choices = diagnosis.questions().stream()
                 .map(q -> q.choices().stream().filter(c -> c.text().startsWith("まだわからない")).findFirst().orElseThrow().id())
                 .toList();
-        assertEquals(4, choices.size());
-        org.junit.jupiter.api.Assertions.assertTrue(diagnosis.validAnswers(choices));
-        org.junit.jupiter.api.Assertions.assertTrue(diagnosis.aggregateAndPersist(choices, null).isEmpty());
+        assertEquals(3, choices.size());
+        assertTrue(diagnosis.validAnswers(choices));
+        assertTrue(diagnosis.aggregateAndPersist(choices, null).isEmpty());
         String token = guests.start(null, false);
         var cookie = new Cookie(GuestAccess.COOKIE_NAME, token);
         var submitted = mvc.perform(post("/diagnosis/result").cookie(cookie).with(csrf())
@@ -250,7 +319,7 @@ class DiagnosisTests {
                 .andExpect(content().string(containsString("比べて選ぶ候補")))
                 .andExpect(content().string(containsString("今回は味わいの傾向を絞りませんでした")))
                 .andExpect(content().string(not(containsString("味わい4象限。あなたの好み"))));
-        org.junit.jupiter.api.Assertions.assertTrue(guests.latestDiagnosis(token).orElseThrow().preferences().isEmpty());
+        assertTrue(guests.latestDiagnosis(token).orElseThrow().preferences().isEmpty());
         assertEquals(choices, guests.latestDiagnosis(token).orElseThrow().choices());
     }
 
@@ -265,10 +334,10 @@ class DiagnosisTests {
                 .isLessThan(html.indexOf("class=\"result-save\""))
                 .isLessThan(html.indexOf("class=\"diagnosis-analysis\""));
         org.assertj.core.api.Assertions.assertThat(html).contains("from=diagnosis&amp;resultId=", "720ml", "円（税込）");
-        org.assertj.core.api.Assertions.assertThat(html).contains("href=\"#result-save\"", "ほかの候補を比べる")
+        org.assertj.core.api.Assertions.assertThat(html).contains("href=\"#result-save\"", "定番の一本", "新しい発見", "追加診断へ進む")
                 .doesNotContain("<meter");
         org.assertj.core.api.Assertions.assertThat(html.indexOf("href=\"#result-save\""))
-                .isLessThan(html.indexOf("id=\"candidate-comparison\""));
+                .isLessThan(html.indexOf("class=\"refine-invitation\""));
         String resultId = UriComponentsBuilder.fromUriString(submitted.getResponse().getRedirectedUrl())
                 .build().getQueryParams().getFirst("resultId");
         long sakeId = diagnosis.recommend(diagnosis.aggregateAndPersist(choices, null)).getFirst().sake().id();
@@ -282,7 +351,7 @@ class DiagnosisTests {
     @Test void neutralMemberAnswersPreservePastPreferencesAndExplainThatNoTasteScoreWasAdded() throws Exception {
         var member = account();
         jdbc.update("INSERT INTO user_preferences (user_id, tag_id, score) VALUES (?, 1, 9)", member.getUserId());
-        var choices = diagnosis.questions().stream().filter(q -> q.conditionChoiceId() == null)
+        var choices = diagnosis.questions().stream()
                 .map(q -> q.choices().stream().filter(c -> c.text().startsWith("まだわからない")).findFirst().orElseThrow().id())
                 .map(String::valueOf).toArray(String[]::new);
         var submitted = mvc.perform(post("/diagnosis/result").with(user(member)).with(csrf()).param("choice", choices))
@@ -294,8 +363,8 @@ class DiagnosisTests {
                 Integer.class, member.getUserId()));
     }
 
-    @Test void rejectsAnswersFromEveryBranch() throws Exception {
-        String[] all = diagnosis.questions().stream().map(q -> q.choices().getFirst().id().toString()).toArray(String[]::new);
+    @Test void rejectsAdditionalChoicesWithoutAnOwnedResult() throws Exception {
+        String[] all = diagnosis.additionalQuestions().stream().map(q -> q.choices().getFirst().id().toString()).toArray(String[]::new);
         mvc.perform(post("/diagnosis/result").with(csrf()).param("choice", all))
                 .andExpect(view().name("diagnosis"));
     }
@@ -327,8 +396,8 @@ class DiagnosisTests {
         var questions = diagnosis.questions();
         var current = firstChoiceRoute();
         // 分岐追加前に保存された4問の診断を再現する。
-        var legacy = questions.stream().filter(question -> question.conditionChoiceId() == null)
-                .map(question -> question.choices().getFirst().id()).toList();
+        var legacy = jdbc.queryForList("SELECT MIN(c.id) FROM diagnosis_choices c JOIN diagnosis_questions q "
+                + "ON c.question_id=q.id WHERE q.sort_order BETWEEN 1 AND 4 GROUP BY q.sort_order ORDER BY q.sort_order", Long.class);
         diagnosis.aggregateAndPersist(legacy, owner.getUserId());
         for (int i = 0; i < 9; i++) diagnosis.aggregateAndPersist(current, owner.getUserId());
         var submission = mvc.perform(post("/diagnosis/result").with(user(owner)).with(csrf())
@@ -350,7 +419,7 @@ class DiagnosisTests {
         mvc.perform(get("/mypage/diagnosis-history").param("userId", other.getUserId().toString()).with(user(owner)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("2026/10/14 12:00:00")))
-                .andExpect(content().string(containsString("6件の回答")))
+                .andExpect(content().string(containsString("3件の回答")))
                 .andExpect(content().string(containsString("href=\"/mypage/diagnosis-history?page=1\"")))
                 .andExpect(content().string(not(containsString("4件の回答"))))
                 .andExpect(content().string(not(containsString(otherChoice.text()))));
@@ -358,18 +427,13 @@ class DiagnosisTests {
         mvc.perform(get("/mypage/diagnosis-history").param("page", "1").with(user(owner)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("4件の回答")))
-                .andExpect(content().string(containsString(questions.getFirst().choices().getFirst().text())))
+                .andExpect(content().string(containsString("まず、気分に近い一杯は？")))
                 .andExpect(content().string(containsString("href=\"/mypage/diagnosis-history?page=0\"")))
-                .andExpect(content().string(not(containsString("6件の回答"))));
+                .andExpect(content().string(not(containsString("3件の回答"))));
     }
 
     private List<Long> firstChoiceRoute() {
-        List<Long> selected = new ArrayList<>();
-        diagnosis.questions().forEach(question -> {
-            if (question.conditionChoiceId() == null || selected.contains(question.conditionChoiceId()))
-                selected.add(question.choices().getFirst().id());
-        });
-        return selected;
+        return diagnosis.questions().stream().map(q -> q.choices().getFirst().id()).toList();
     }
 
     private MockHttpServletRequestBuilder openResult(MvcResult submission) {

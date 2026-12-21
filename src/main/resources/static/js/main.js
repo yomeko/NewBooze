@@ -320,31 +320,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const next = document.querySelector('#quiz-next');
   const position = document.querySelector('#quiz-position');
   const progress = document.querySelector('#quiz-progress');
-  let route = questions;
-  const parentChoices = new Set(questions.map(question => question.dataset?.conditionChoice).filter(Boolean));
-  const parentQuestions = questions.filter(question =>
-    [...question.querySelectorAll('input[type="radio"]')].some(radio => parentChoices.has(radio.value)));
-  const updateRoute = () => {
-    const selected = new Set();
-    route = questions.filter(question => {
-      const condition = question.dataset?.conditionChoice;
-      const active = !condition || selected.has(condition);
-      if (!active) {
-        question.querySelectorAll('input[type="radio"]').forEach(radio => { radio.checked = false; });
-        const answer = question.querySelector('input[type="hidden"][name="choice"]');
-        answer.value = '';
-        answer.disabled = true;
-      } else {
-        const radio = question.querySelector('input[type="radio"]:checked');
-        if (radio) selected.add(radio.value);
-      }
-      return active;
-    });
-  };
   let step = 0;
   let submitted = false;
   let leaving = false;
-  const leaveMessage = '診断中に他のページへ移動すると、また最初からになります。移動してもよろしいですか？';
+  const leaveMessage = form.querySelector?.('input[name=refine]')
+    ? '追加診断の途中です。簡単診断の結果は残ります。移動しますか？'
+    : '診断中に他のページへ移動すると、また最初からになります。移動してもよろしいですか？';
   const confirmLeave = event => {
     if (submitted || leaving) return;
     if (window.confirm(leaveMessage)) leaving = true;
@@ -386,21 +367,18 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   // 今の質問だけを表示し、何問目か・進捗・戻る/次へボタンの状態をそろえる。
   const render = (focus = false) => {
-    updateRoute();
     questions.forEach(question => {
-      question.classList.toggle('active', question === route[step]);
-      question.hidden = question !== route[step];
+      question.classList.toggle('active', question === questions[step]);
+      question.hidden = question !== questions[step];
     });
-    // 「まだわからない」には掘り下げを出さず、残りの質問数も実際の経路に合わせる。
-    const pendingParents = parentQuestions.filter(question => !question.querySelector('input[type="radio"]:checked')).length;
-    const total = route.length + pendingParents;
+    const total = questions.length;
     position.textContent = `全${total}問中 ${step + 1}問目`;
     progress.max = total;
     progress.value = step + 1;
     back.disabled = step === 0 || submitted;
-    next.disabled = submitted || !syncAnswer(route[step]);
-    next.textContent = step === route.length - 1 ? '診断結果を見る' : '次へ →';
-    if (focus) route[step].querySelector('legend').focus({ preventScroll: true });
+    next.disabled = submitted || !syncAnswer(questions[step]);
+    next.textContent = step === questions.length - 1 ? '診断結果を見る' : '次へ →';
+    if (focus) questions[step].querySelector('legend').focus({ preventScroll: true });
   };
   questions.forEach(question => {
     question.querySelectorAll('input[type="radio"]').forEach(radio => {
@@ -419,15 +397,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // 最後は全問回答済みか確認し、1回だけ回答一覧を送る。preventDefaultは通常の送信を止める命令。
   form.addEventListener('submit', event => {
     if (submitted) { event.preventDefault(); return; }
-    if (!syncAnswer(route[step])) { event.preventDefault(); render(); return; }
-    if (step < route.length - 1) {
+    if (!syncAnswer(questions[step])) { event.preventDefault(); render(); return; }
+    if (step < questions.length - 1) {
       event.preventDefault();
       step++;
       render(true);
       return;
     }
-    updateRoute();
-    const incomplete = route.findIndex(question => !syncAnswer(question));
+    const incomplete = questions.findIndex(question => !syncAnswer(question));
     if (incomplete !== -1) {
       event.preventDefault();
       step = incomplete;

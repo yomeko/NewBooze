@@ -78,9 +78,12 @@ public class SurveyController {
     }
 
     @GetMapping("/admin/survey")
-    public String report(@RequestParam(defaultValue = "0") int page, Model model, HttpServletResponse response) {
+    public String report(@RequestParam(defaultValue = "0") int page,
+                         @RequestParam(defaultValue = "ALL") SurveyService.Period period,
+                         Model model, HttpServletResponse response) {
+        model.addAttribute("period", period.name());
         try {
-            model.addAttribute("report", surveys.report(page));
+            model.addAttribute("report", period == SurveyService.Period.ALL ? surveys.report(page) : surveys.report(page, period));
             model.addAttribute("feedbackQuestion", SurveyForm.FEEDBACK_QUESTION);
         } catch (DataAccessException | TransactionException ex) {
             log.warn("アンケートを集計できませんでした ({})", ex.getClass().getSimpleName());

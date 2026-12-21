@@ -53,7 +53,7 @@
         <p class="survey-alert" th:if="${#fields.hasErrors('feedback')}" id="feedback-error">500文字以内で入力してください。</p>
         <textarea th:field="*{feedback}" rows="5" maxlength="500" th:attr="aria-describedby=${#fields.hasErrors('feedback')} ? 'feedback-hint feedback-error' : 'feedback-hint'"></textarea>
       </div>
-      <p class="survey-note">回答は会員情報や診断履歴に結び付けません。送信後に個別の回答を確認・変更することはできません。</p>
+      <p class="survey-note">回答は診断の変更前後に分けて集計し、会員情報や診断履歴には結び付けません。送信後に個別の回答を確認・変更することはできません。</p>
       <div class="actions">
         <button type="submit" class="button primary">回答を送信する</button>
         <a class="button" th:href="@{/}">回答せずに戻る</a>

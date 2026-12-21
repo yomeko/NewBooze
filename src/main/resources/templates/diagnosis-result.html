@@ -17,27 +17,29 @@
 <header th:replace="~{fragments/site-header :: siteHeader('diagnosis')}"></header>
 
 <main class="section page diagnosis-result-page">
-  <p class="eyebrow">YOUR RESULT</p>
+  <p class="eyebrow" th:text="${basic} ? '簡単診断の結果' : (${refined} ? '追加診断の結果' : '診断結果')"></p>
   <h1 th:text="${hasPreferences} ? 'あなたへのおすすめ' : '気になる一本を見つける'">あなたへのおすすめ</h1>
 
   <p class="lead" th:text="${hasPreferences} ? '今回の回答に合いそうな銘柄を、理由と一緒にご案内します。' : '今回は味わいの傾向を絞りませんでした。特徴を比べながら候補を選んでみましょう。'"></p>
+  <a class="refine-shortcut" th:if="${refineId != null}" th:href="@{/diagnosis(refine=${refineId})}">あと3問で好みを絞り込む →</a>
   <section aria-labelledby="recommendation-title" id="diagnosis-recommendations" tabindex="-1">
     <div class="section-heading recommendation-heading">
-      <h2 id="recommendation-title" th:text="${hasPreferences} ? 'まずはこの一本から' : '比べて選ぶ候補'">まずはこの一本から</h2>
+      <h2 id="recommendation-title" th:text="${!hasPreferences} ? '比べて選ぶ候補' : (${basic} ? '味の特徴を比べる' : '好みに近い順にご紹介')">まずはこの一本から</h2>
       <p class="auth-alert" role="alert" th:if="${favoriteError}" th:text="${favoriteError}"></p>
     </div>
-    <div class="card-grid recommendations">
+    <div class="card-grid recommendations" th:classappend="${basic} ? 'quick-picks'">
       <th:block th:each="item, state : ${recommendations}">
         <article class="sake-card recommendation-card" th:classappend="${state.first} ? ' featured' : ' compact'"
                  th:id="|diagnosis-sake-${item.sake.id}|" tabindex="-1">
           <div class="recommendation-summary">
-            <p class="badge" th:if="${state.first}" th:text="${hasPreferences} ? 'おすすめ 1' : '候補 1'"></p>
-            <h3><span class="candidate-number" th:unless="${state.first}" th:text="|${state.count}. |"></span><span th:text="${item.sake.name}"></span></h3>
-            <p class="recommendation-reason" th:if="${state.first and !#lists.isEmpty(item.matchingTags)}" th:text="|おすすめの理由：あなたの「${#strings.listJoin(item.matchingTags, '・')}」の傾向と共通する特徴があります。|"></p>
-            <p class="recommendation-reason" th:if="${state.first and #lists.isEmpty(item.matchingTags)}" th:text="${hasPreferences} ? '好みと直接重なる登録タグはありません。新しい味わいの候補としてご覧ください。' : '香り・甘さ・飲み口を比べて、気になる特徴を見つけてみましょう。'"></p>
+            <p class="badge" th:if="${basic}" th:text="${item.major} ? '定番の一本' : '新しい発見'"></p>
+            <p class="badge" th:if="${!basic and state.first}" th:text="${hasPreferences} ? 'おすすめ 1' : '候補 1'"></p>
+            <h3><span class="candidate-number" th:unless="${state.first or basic}" th:text="|${state.count}. |"></span><span th:text="${item.sake.name}"></span></h3>
+            <p class="recommendation-reason" th:if="${(basic or state.first) and !#lists.isEmpty(item.matchingTags)}" th:text="|おすすめの理由：選んだ好みと「${#strings.listJoin(item.matchingTags, '・')}」が共通しています。|"></p>
+            <p class="recommendation-reason" th:if="${(basic or state.first) and #lists.isEmpty(item.matchingTags)}" th:text="${hasPreferences} ? '好みと直接重なる登録タグはありません。新しい味わいの候補としてご覧ください。' : '香り・甘さ・飲み口を比べて、気になる特徴を見つけてみましょう。'"></p>
             <p class="candidate-meta" th:text="|${item.sake.type} ・ ${item.sake.region}|"></p>
             <div th:replace="~{fragments/sake-price :: price(sake=${item.sake}, prices=${cardPrices.get(item.sake.id)})}"></div>
-            <th:block th:unless="${state.first}"><dl th:replace="~{fragments/sake-comparison :: summary(sake=${item.sake})}"></dl></th:block>
+            <th:block th:unless="${state.first or basic}"><dl th:replace="~{fragments/sake-comparison :: summary(sake=${item.sake})}"></dl></th:block>
             <div class="candidate-actions">
               <a class="button sake-card-detail-link" th:classappend="${state.first} ? ' primary'" th:href="@{/sake/{id}(id=${item.sake.id},from='diagnosis',resultId=${resultId})}"
                  th:attr="aria-label=|${item.sake.name}の詳細を見る|" th:text="${state.first} ? 'この銘柄を詳しく見る →' : '詳しく見る →'">詳しく見る →</a>
@@ -53,27 +55,33 @@
               <a class="result-save-entry" th:if="${state.first}" href="#result-save" th:text="${saved or guestSaved} ? '保存した結果を確認する' : '保存状況を確認する'">保存状況を確認する</a>
             </div>
           </div>
-          <div class="recommendation-comparison" th:if="${state.first}">
+          <div class="recommendation-comparison" th:if="${basic or state.first}">
             <div th:replace="~{fragments/sake-comparison :: comparison(sake=${item.sake})}"></div>
-            <p class="card-description" th:text="${item.sake.description}"></p>
+            <p class="card-description" th:unless="${basic}" th:text="${item.sake.description}"></p>
           </div>
-          <details class="candidate-description" th:unless="${state.first}"><summary>紹介・おすすめ理由を見る</summary>
+          <details class="candidate-description" th:unless="${state.first or basic}"><summary>紹介・おすすめ理由を見る</summary>
             <p class="recommendation-reason" th:unless="${#lists.isEmpty(item.matchingTags)}" th:text="|回答と共通する特徴：${#strings.listJoin(item.matchingTags, '・')}|"></p>
             <p th:if="${#lists.isEmpty(item.matchingTags)}" th:text="${hasPreferences} ? '好みと直接重なる登録タグはありません。新しい味わいの候補です。' : '特徴を比べて、気になる一本を選んでみましょう。'"></p>
             <p th:text="${item.sake.description}"></p>
           </details>
         </article>
-        <nav class="result-shortcuts" th:if="${state.first and #lists.size(recommendations) > 1}" aria-label="候補の比較へ">
+        <nav class="result-shortcuts" th:if="${!basic and state.first and #lists.size(recommendations) > 1}" aria-label="候補の比較へ">
           <a th:if="${#lists.size(recommendations) > 1}" href="#candidate-comparison">ほかの候補を比べる ↓</a>
         </nav>
-        <h2 id="candidate-comparison" class="candidate-comparison-title" th:if="${state.first and #lists.size(recommendations) > 1}">ほかの候補を比べる</h2>
-        <p class="comparison-help" th:if="${state.first and #lists.size(recommendations) > 1}">香り・甘さ・飲み口と、容量・価格を同じ順で見比べられます。未確認の項目は購入前に確認してください。</p>
+        <h2 id="candidate-comparison" class="candidate-comparison-title" th:if="${!basic and state.first and #lists.size(recommendations) > 1}">ほかの候補を比べる</h2>
+        <p class="comparison-help" th:if="${!basic and state.first and #lists.size(recommendations) > 1}">香り・甘さ・飲み口と、容量・価格を同じ順で見比べられます。未確認の項目は購入前に確認してください。</p>
       </th:block>
     </div>
     <div class="empty" th:if="${#lists.isEmpty(recommendations)}">
       <p>おすすめの銘柄は現在準備中です。初心者ガイドもご利用ください。</p>
       <a class="button" th:href="@{/guide}">初心者ガイドを読む</a>
     </div>
+  </section>
+  <section class="refine-invitation" th:if="${refineId != null}">
+    <div><h2>もう少し絞り込みたい方へ</h2>
+      <p>酸味・飲みごたえ・後味の3問を加えて、全銘柄から好みに近い順に選び直します。</p>
+    </div>
+    <a class="button primary" th:href="@{/diagnosis(refine=${refineId})}">追加診断へ進む →</a>
   </section>
   <section class="result-save" id="result-save" tabindex="-1" aria-labelledby="result-save-title">
     <h2 id="result-save-title">診断結果の保存状況</h2>

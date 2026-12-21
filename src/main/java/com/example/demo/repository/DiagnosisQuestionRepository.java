@@ -11,5 +11,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface DiagnosisQuestionRepository extends JpaRepository<DiagnosisQuestion, Long> {
     // S02は sort_order 順に1問ずつ出題する仕様（外部設計書 3.3 S02）
-    List<DiagnosisQuestion> findAllByOrderBySortOrderAsc();
+    List<DiagnosisQuestion> findBySortOrderBetweenOrderBySortOrderAsc(int start, int end);
 }

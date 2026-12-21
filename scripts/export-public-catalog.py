@@ -35,7 +35,7 @@ def build(dump):
     statements.extend(["SET time_zone = '+00:00';", "START TRANSACTION;"])
     for table in TABLES:
         statements.extend(rows[table])
-    statements.extend(["COMMIT;", (DATA / "diagnosis_branching.sql").read_text(),
+    statements.extend(["COMMIT;", (DATA / "diagnosis_quick.sql").read_text(),
                        "SELECT COUNT(*) AS sake_count FROM sake;",
                        "SELECT COUNT(*) AS user_count FROM users;"])
     return "\n".join(statements) + "\n", len(rows["sake"])

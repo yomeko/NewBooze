@@ -5,7 +5,6 @@ import com.example.demo.dto.DiagnosisQuestionView;
 import com.example.demo.entity.ChoiceTag;
 import com.example.demo.entity.DiagnosisAnswer;
 import com.example.demo.entity.DiagnosisChoice;
-import com.example.demo.entity.DiagnosisQuestion;
 import com.example.demo.entity.DiagnosisSession;
 import com.example.demo.entity.Tag;
 import com.example.demo.entity.UserPreference;
@@ -46,6 +45,10 @@ public class DiagnosisService {
     private final UserPreferenceRepository preferenceRepository;
     private final UserRepository userRepository;
     private final SakeCatalogService catalogService;
+    private final SakeDiscoveryService discovery;
+    private static final int BASIC_START = 101;
+    private static final int EXTRA_START = 104;
+    public static final int STAGE_SIZE = 3;
 
     public DiagnosisService(DiagnosisQuestionRepository questionRepository,
                              DiagnosisChoiceRepository choiceRepository,
@@ -54,7 +57,7 @@ public class DiagnosisService {
                              DiagnosisAnswerRepository answerRepository,
                              UserPreferenceRepository preferenceRepository,
                              UserRepository userRepository,
-                             SakeCatalogService catalogService) {
+                             SakeCatalogService catalogService, SakeDiscoveryService discovery) {
         this.questionRepository = questionRepository;
         this.choiceRepository = choiceRepository;
         this.choiceTagRepository = choiceTagRepository;
@@ -63,38 +66,30 @@ public class DiagnosisService {
         this.preferenceRepository = preferenceRepository;
         this.userRepository = userRepository;
         this.catalogService = catalogService;
+        this.discovery = discovery;
     }
 
-    /**
-     * DBの表示順に質問を読み、各質問と選択肢を画面用のデータにまとめる。
-     */
+    // 旧設問は履歴表示に残し、今回の段階の3問だけを取得する。
     @Transactional(readOnly = true)
     public List<DiagnosisQuestionView> questions() {
-        List<DiagnosisQuestion> bank = questionRepository.findAllByOrderBySortOrderAsc();
-        Map<String, Long> choiceByText = new LinkedHashMap<>();
-        bank.forEach(q -> choiceRepository.findByQuestionId(q.getId()).forEach(c ->
-                choiceByText.put(c.getChoiceText(), c.getId())));
-        return bank.stream().sorted(Comparator.comparingInt(q ->
-                        BRANCHES.containsKey(q.getQuestionText()) ? q.getSortOrder() : q.getSortOrder() * 10))
-                .map(q -> {
-                    String parent = BRANCHES.get(q.getQuestionText());
-                    Long condition = parent == null ? null : choiceByText.get(parent);
-                    if (parent != null && condition == null) throw new IllegalStateException("分岐元の回答がありません");
-                    List<DiagnosisChoiceView> choices = choiceRepository.findByQuestionId(q.getId()).stream()
-                            .sorted(Comparator.comparing(DiagnosisChoice::getId))
-                            .map(c -> new DiagnosisChoiceView(c.getId(), choiceLabel(c.getChoiceText()))).toList();
-                    return new DiagnosisQuestionView(q.getId(), q.getQuestionText(), choices, condition);
-                }).toList();
+        return stage(BASIC_START);
     }
 
-    // IDに依存せず、追加SQLと対応する設問・分岐元を定義する。
-    private static final Map<String, String> BRANCHES = Map.of(
-            "果物の香りなら、どちらが好み？", "果物のように華やかな香り",
-            "うまみのある料理なら、どちらが好み？", "米のうまみをしっかり感じたい",
-            "すっきりした飲み物なら、どちらが好み？", "すっきりシャープに飲みたい",
-            "甘みのある飲み物なら、どちらが好み？", "やさしい甘みが好き",
-            "甘さ控えめの飲み物なら、どちらが好み？", "甘すぎないバランス派",
-            "甘くない飲み物の後味なら、どちらが好み？", "キレのある辛口派");
+    @Transactional(readOnly = true)
+    public List<DiagnosisQuestionView> additionalQuestions() {
+        return stage(EXTRA_START);
+    }
+
+    private List<DiagnosisQuestionView> stage(int start) {
+        var bank = questionRepository.findBySortOrderBetweenOrderBySortOrderAsc(start, start + STAGE_SIZE - 1);
+        if (bank.size() != STAGE_SIZE) throw new IllegalStateException("診断設問の移行を確認してください。");
+        return bank.stream().map(q -> {
+            var choices = choiceRepository.findByQuestionId(q.getId()).stream()
+                    .sorted(Comparator.comparing(DiagnosisChoice::getId))
+                    .map(c -> new DiagnosisChoiceView(c.getId(), c.getChoiceText())).toList();
+            return new DiagnosisQuestionView(q.getId(), q.getQuestionText(), choices);
+        }).toList();
+    }
 
     // 保存済みの分岐キーと加点を保ち、画面と回答履歴は身近な表現でそろえる。
     private static String choiceLabel(String text) {
@@ -110,16 +105,24 @@ public class DiagnosisService {
         };
     }
 
-    /** サーバーでも経路を検証し、未回答・重複・別ルートの回答を保存しない。 */
+    // 各位置に対応する質問の選択肢を1つだけ受け付ける。
     @Transactional(readOnly = true)
     public boolean validAnswers(List<Long> selected) {
-        if (selected == null || selected.isEmpty() || selected.contains(null)
-                || selected.stream().distinct().count() != selected.size()) return false;
-        List<DiagnosisQuestionView> bank = questions();
-        List<DiagnosisQuestionView> route = bank.stream().filter(q -> q.conditionChoiceId() == null
-                || selected.contains(q.conditionChoiceId())).toList();
-        return route.size() == selected.size() && route.stream().allMatch(q ->
-                q.choices().stream().filter(c -> selected.contains(c.id())).count() == 1);
+        return matches(questions(), selected);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean validAdditionalAnswers(List<Long> selected) {
+        return matches(additionalQuestions(), selected);
+    }
+
+    private boolean matches(List<DiagnosisQuestionView> stage, List<Long> selected) {
+        if (selected == null || selected.size() != stage.size()) return false;
+        for (int i = 0; i < stage.size(); i++) {
+            Long id = selected.get(i);
+            if (stage.get(i).choices().stream().noneMatch(c -> c.id().equals(id))) return false;
+        }
+        return true;
     }
 
     /**
@@ -253,17 +256,28 @@ public class DiagnosisService {
         }
     }
 
-    /**
-     * 全銘柄の特徴を好みの点数と比べ、似ている順に最大5件を返す。
-     * 各銘柄には、好みと共通する特徴から選んだおすすめ理由も付ける。
-     */
-    public List<Recommendation> recommend(Map<String, Integer> preferencesByTagName) {
-        return catalogService.all().stream()
-                .map(sake -> new Recommendation(sake, cosine(preferencesByTagName, sake.tagScores()),
-                        com.example.demo.dto.TastePresentation.matchingTags(preferencesByTagName, sake.tagScores())))
-                .sorted(Comparator.comparingDouble(Recommendation::score).reversed())
-                .limit(5)
+    public List<Recommendation> recommend(Map<String, Integer> preferences) {
+        return recommend(preferences, false);
+    }
+
+    /** 簡単診断では定番とそれ以外を各1本、追加後は全体から好みに近い順に選ぶ。 */
+    public List<Recommendation> recommend(Map<String, Integer> preferences, boolean refined) {
+        boolean neutral = preferences.values().stream().noneMatch(value -> value > 0);
+        var ranked = catalogService.all().stream()
+                .filter(sake -> !sake.tagScores().isEmpty())
+                .map(sake -> new Recommendation(sake, cosine(preferences, sake.tagScores()),
+                        com.example.demo.dto.TastePresentation.matchingTags(preferences, sake.tagScores()),
+                        discovery.isMajor(sake.name())))
+                .filter(item -> neutral || item.score() > 0)
+                .sorted(Comparator.comparingDouble(Recommendation::score).reversed()
+                        .thenComparingLong(item -> item.sake().id()))
                 .toList();
+        if (refined && !neutral) return ranked.stream().limit(5).toList();
+
+        var standard = ranked.stream().filter(Recommendation::major).findFirst();
+        var discoveryPick = ranked.stream().filter(item -> !item.major()).findFirst();
+        if (standard.isEmpty() || discoveryPick.isEmpty()) return ranked.stream().limit(2).toList();
+        return List.of(standard.get(), discoveryPick.get());
     }
 
     /**
@@ -285,6 +299,6 @@ public class DiagnosisService {
     }
 
     // 1件のおすすめ銘柄、計算した類似度、画面に出す一致理由をまとめる。
-    public record Recommendation(Sake sake, double score, List<String> matchingTags) {
+    public record Recommendation(Sake sake, double score, List<String> matchingTags, boolean major) {
     }
 }

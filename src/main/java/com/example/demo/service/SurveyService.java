@@ -29,9 +29,20 @@ public class SurveyService {
     public record Result(String question, List<Choice> choices) {}
     public record Report(long total, List<Result> results, Page<String> comments) {}
 
+    public enum Period {
+        ALL(0), BEFORE(1), AFTER(2);
+        private final int code;
+        Period(int code) { this.code = code; }
+    }
+
     @Transactional(readOnly = true)
     public Report report(int page) {
-        var groups = repository.groups();
+        return report(page, Period.ALL);
+    }
+
+    @Transactional(readOnly = true)
+    public Report report(int page, Period period) {
+        var groups = repository.groups(period.code);
         long total = groups.stream().mapToLong(SurveyRepository.Group::responses).sum();
         long comments = groups.stream().mapToLong(SurveyRepository.Group::comments).sum();
         List<Result> results = new ArrayList<>();
@@ -51,7 +62,7 @@ public class SurveyService {
         }
         int current = (int) Math.min(Math.max(page, 0), Math.max(0, comments - 1) / PAGE_SIZE);
         var request = PageRequest.of(current, PAGE_SIZE);
-        List<String> messages = comments == 0 ? List.of() : repository.comments(PAGE_SIZE, request.getOffset());
+        List<String> messages = comments == 0 ? List.of() : repository.comments(period.code, PAGE_SIZE, request.getOffset());
         return new Report(total, results, new PageImpl<>(messages, request, comments));
     }
 }

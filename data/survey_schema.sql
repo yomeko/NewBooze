@@ -7,5 +7,6 @@ CREATE TABLE IF NOT EXISTS survey_responses (
   ease_of_choice TINYINT UNSIGNED NOT NULL CHECK (ease_of_choice BETWEEN 1 AND 6),
   experience TINYINT UNSIGNED NOT NULL CHECK (experience BETWEEN 1 AND 3),
   feedback VARCHAR(500) NULL,
+  survey_period TINYINT UNSIGNED NOT NULL DEFAULT 1 CHECK (survey_period IN (1, 2)),
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

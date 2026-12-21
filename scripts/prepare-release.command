@@ -28,7 +28,7 @@ for i in {1..60}; do
 done
 [[ "$("${db[@]}" -e 'SELECT @@port')" = "$port" ]]
 "${db[@]}" < data/create_issho_no_deai.sql
-"${db[@]}" issho_no_deai < data/diagnosis_branching.sql
+"${db[@]}" issho_no_deai < data/diagnosis_quick.sql
 pass=$(openssl rand -hex 24)
 "${db[@]}" <<SQL
 CREATE USER 'nb_test'@'127.0.0.1' IDENTIFIED BY '$pass';
@@ -49,7 +49,7 @@ echo '3/4 日本酒6,230件の移行用SQLを作成します。会員・投稿�
 python3 scripts/prepare-catalog.py "$work"
 echo '4/4 検証用DBに移行SQLを読み込み、会員・アンケート回答0件、日本酒6,230件、旧表なしを照合します。'
 sed 's/^`*CREATE DATABASE `issho_no_deai`/CREATE DATABASE `nb_catalog_check`/;s/^USE `issho_no_deai`;/USE `nb_catalog_check`;/' "$work/catalog.sql" | "${db[@]}" --local-infile=0 --binary-mode
-[[ "$("${db[@]}" nb_catalog_check -e "SELECT (SELECT COUNT(*) FROM sake)=6230 AND (SELECT COUNT(*) FROM users)=0 AND (SELECT COUNT(*) FROM survey_responses)=0 AND COUNT(*)=31 AND SUM(table_name='pairing_items')=0 FROM information_schema.tables WHERE table_schema=DATABASE()")" = 1 ]]
+[[ "$("${db[@]}" nb_catalog_check -e "SELECT (SELECT COUNT(*) FROM sake)=6230 AND (SELECT COUNT(*) FROM users)=0 AND (SELECT COUNT(*) FROM survey_responses)=0 AND (SELECT COUNT(*) FROM diagnosis_questions WHERE sort_order BETWEEN 101 AND 106)=6 AND (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='survey_responses' AND column_name='survey_period')=1 AND COUNT(*)=31 AND SUM(table_name='pairing_items')=0 FROM information_schema.tables WHERE table_schema=DATABASE()")" = 1 ]]
 install -m 600 "$work/catalog.sql" build/release/catalog.sql
 shasum -a 256 build/libs/*SNAPSHOT.jar build/release/catalog.sql >build/release/verified.sha256
 echo '公開候補のテストとDB移行試験が完了しました。AWSは変更していません。'

@@ -1504,3 +1504,31 @@ footer strong { color: #f0cc8e; font-size: 13px; margin-bottom: 4px; }
 .gacha-options label { display: block; padding: .25rem .5rem; }
 #gacha-animation [data-gacha-skip] { margin: .5rem; }
 #gacha-animation [hidden] { display: none; }
+
+/* 簡単診断と任意の追加診断 */
+main.diagnosis { max-width: 794px; margin-inline: auto; padding-top: clamp(20px, 4vw, 42px); }
+.diagnosis h1 { margin: 0 0 8px; font-size: clamp(24px, 4vw, 35px); }
+.diagnosis .lead { margin: 0 0 18px; font-size: 1rem; }
+#diagnosis-form { padding: clamp(16px, 3vw, 32px); background: var(--cream); border: 1px solid var(--line); border-top: 3px solid var(--gold); }
+#diagnosis-form .quiz-progress p { margin-top: 0; }
+#diagnosis-form .question { min-inline-size: 0; width: 100%; margin: 20px 0 0; padding: 0; }
+#diagnosis-form .question legend { padding: 0; margin-bottom: 10px; font-size: clamp(19px, 3vw, 26px); }
+#diagnosis-form .question label { display: flex; gap: 12px; align-items: center; padding: 12px 14px; margin: 0 0 10px; line-height: 1.55; }
+#diagnosis-form .question input { flex: none; margin: 0; }
+#diagnosis-form .quiz-hint { font-size: .9rem; margin: 10px 0; }
+#diagnosis-form .quiz-controls { margin-top: 16px; }
+.quiz-cancel, .refine-shortcut { display: inline-block; padding: 10px 0; font-weight: 700; color: var(--red); }
+.diagnosis-result-page .refine-shortcut { margin: -10px 0 12px; }
+.diagnosis-result-page .quick-picks .recommendation-card { display: flex; flex-direction: column; grid-column: auto; gap: 14px; padding: clamp(16px, 3vw, 28px); border: 1px solid var(--line); border-top: 4px solid var(--red); }
+.diagnosis-result-page .quick-picks .featured { border-top-color: var(--gold); }
+.quick-picks .recommendation-summary h3 { font-size: clamp(22px, 3vw, 28px); }
+.quick-picks .recommendation-comparison { margin-top: auto; }
+.quick-picks .recommendation-summary .badge { display: inline-flex; padding: 5px 12px; border-radius: 4px; font-weight: 700; }
+.quick-picks .recommendation-card:first-child .badge { color: #624620; background: #f8eed8; }
+.refine-invitation { display: flex; align-items: center; gap: 18px; justify-content: space-between; flex-wrap: wrap; padding: 22px; background: #e7edf4; margin: 24px 0; }
+.refine-invitation h2 { font-size: 1.18rem; margin: 0 0 6px; }
+.refine-invitation p { margin: 0; }
+@media (max-width: 600px) {
+  #diagnosis-form .quiz-controls .button { flex: auto; font-size: .95rem; }
+  .refine-invitation .button { width: 100%; text-align: center; }
+}

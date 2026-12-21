@@ -71,12 +71,26 @@ public class DiagnosisController {
      * 質問文と選択肢の一覧を準備し、diagnosis.htmlへ渡す。
      */
     @GetMapping("/diagnosis")
-    public String diagnosis(Model model) {
-        var questions = diagnosisService.questions();
+    public String diagnosis(@RequestParam(required = false) String refine,
+                            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request,
+                            Model model, RedirectAttributes redirect) {
+        if (refine != null && basicResult(request, refine, principal) == null) return resultUnavailable(redirect);
+        return quiz(model, refine);
+    }
+
+    private String quiz(Model model, String refine) {
+        var questions = refine == null ? diagnosisService.questions() : diagnosisService.additionalQuestions();
         model.addAttribute("questions", questions);
-        model.addAttribute("questionCount", questions.stream().filter(q -> q.conditionChoiceId() == null).count()
-                + (questions.stream().anyMatch(q -> q.conditionChoiceId() != null) ? 2 : 0));
+        model.addAttribute("questionCount", questions.size());
+        model.addAttribute("refine", refine);
         return "diagnosis";
+    }
+
+    private DiagnosisResult basicResult(HttpServletRequest request, String id, CustomUserDetails principal) {
+        var result = findResult(request, id, principal != null ? principal.getUserId() : null);
+        if (result == null || result.choices().size() != DiagnosisService.STAGE_SIZE) return null;
+        if (result.guestMarker() != null && !guests.isActive(GuestAccess.token(request))) return null;
+        return result;
     }
 
     @GetMapping("/mypage/diagnosis-history")
@@ -104,13 +118,21 @@ public class DiagnosisController {
      * 中立回答だけの場合も完了し、好みを断定しない候補一覧を表示する。
      */
     @PostMapping("/diagnosis/result")
-    public String submit(@RequestParam(name = "choice", required = false) List<Long> choices,
+    public String submit(@RequestParam(name = "choice", required = false) List<Long> answers,
+                         @RequestParam(required = false) String refine,
                          @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request,
                          HttpServletResponse response, Model model, RedirectAttributes redirect) {
-        if (!diagnosisService.validAnswers(choices)) {
-            model.addAttribute("diagnosisError", "回答を確認できませんでした。最初から診断してください。");
-            return diagnosis(model);
+        var parent = refine == null ? null : basicResult(request, refine, principal);
+        if (refine != null && parent == null) return resultUnavailable(redirect);
+        boolean valid = parent == null ? diagnosisService.validAnswers(answers)
+                : diagnosisService.validAdditionalAnswers(answers);
+        if (!valid) {
+            model.addAttribute("diagnosisError", "回答を確認できませんでした。この3問にもう一度お答えください。");
+            return quiz(model, refine);
         }
+        // 最初の3回答は本人のセッションから復元する。ブラウザから再送させない。
+        List<Long> choices = parent == null ? answers
+                : java.util.stream.Stream.concat(parent.choices().stream(), answers.stream()).toList();
         Long loginUserId = principal != null ? principal.getUserId() : null;
         Map<String, Integer> preferences = diagnosisService.aggregateAndPersist(choices, loginUserId);
 
@@ -159,7 +181,15 @@ public class DiagnosisController {
         if (result == null || (result.guestMarker() != null && !guestActive)) return resultUnavailable(redirect);
 
         var preferences = result.preferences();
-        var recommendations = diagnosisService.recommend(preferences);
+        boolean basic = result.choices().size() == DiagnosisService.STAGE_SIZE;
+        boolean refined = result.choices().size() == 2 * DiagnosisService.STAGE_SIZE
+                && diagnosisService.validAnswers(result.choices().subList(0, DiagnosisService.STAGE_SIZE));
+        var recommendations = diagnosisService.recommend(preferences, !basic);
+        model.addAttribute("basic", basic);
+        model.addAttribute("refined", refined);
+        if (basic && !model.containsAttribute("cookieUnavailable")) {
+            model.addAttribute("refineId", resultId != null ? resultId : recentResults(request, true).remember(result));
+        }
         model.addAttribute("preferences", preferences);
         model.addAttribute("quadrant", TastePresentation.quadrant(preferences));
         model.addAttribute("tendencies", TastePresentation.tendencies(preferences));

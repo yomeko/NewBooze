@@ -222,3 +222,6 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-tag-expand > span { transition: none; }
 }
+.survey-period a { display: inline-block; padding: 10px 14px; border-radius: 6px; }
+.survey-period [aria-current] { background: #274a78; color: white; text-decoration: none; }
+.survey-period p { margin-bottom: 0; }

@@ -104,4 +104,19 @@ class SurveyTests {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("/admin/survey?page=1#comments", "検証用の感想21");
     }
+
+    @Test void separatesAnonymousResponsesAndCommentsByReceiptPeriod() throws Exception {
+        var before = surveys.report(0, SurveyService.Period.BEFORE);
+        var after = surveys.report(0, SurveyService.Period.AFTER);
+        jdbc.update("INSERT INTO survey_responses (found_sake,reason_agreement,ease_of_choice,experience,feedback) VALUES (1,1,1,1,'以前の感想')");
+        mvc.perform(answer().param("feedback", "変更後の感想").with(csrf())).andExpect(redirectedUrl("/survey"));
+        assertThat(surveys.report(0, SurveyService.Period.BEFORE).total()).isEqualTo(before.total()+1);
+        assertThat(surveys.report(0, SurveyService.Period.AFTER).total()).isEqualTo(after.total()+1);
+        mvc.perform(get("/admin/survey?period=AFTER").with(user("admin").roles("ADMIN")))
+                .andExpect(content().string(containsString("変更後の感想")))
+                .andExpect(content().string(not(containsString("以前の感想"))));
+        mvc.perform(get("/admin/survey?period=BEFORE").with(user("admin").roles("ADMIN")))
+                .andExpect(content().string(containsString("以前の感想")))
+                .andExpect(content().string(not(containsString("変更後の感想"))));
+    }
 }

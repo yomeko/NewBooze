@@ -94,6 +94,10 @@ public class SakeDiscoveryService {
         return leftNorm == 0 || rightNorm == 0 ? 0 : dot / Math.sqrt(leftNorm * rightNorm);
     }
 
+    public boolean isMajor(String name) {
+        return references.containsKey(name);
+    }
+
     public List<MajorReference> majorReferences() {
         return references.values().stream().sorted(Comparator.comparing(MajorReference::name)).toList();
     }

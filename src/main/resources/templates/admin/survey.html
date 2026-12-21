@@ -4,8 +4,14 @@
 <body>
 <header th:replace="~{fragments/site-header :: siteHeader('admin')}"></header>
 <main class="admin-page">
-  <header th:replace="~{fragments/admin :: header('survey', '利用後アンケート', '受け付けたすべての回答を集計しています。自由記述は管理者だけが確認できます。')}"></header>
-  <p class="admin-notice error" role="alert" th:if="${report == null}">回答を取得できませんでした。時間をおいて<a th:href="@{/admin/survey}">再読み込み</a>してください。</p>
+  <header th:replace="~{fragments/admin :: header('survey', '利用後アンケート', '回答の受付時点で診断の変更前後を比較できます。自由記述は管理者だけが確認できます。')}"></header>
+  <nav class="admin-panel survey-period" aria-label="アンケートの集計期間">
+    <a th:href="@{/admin/survey}" th:attr="aria-current=${period == 'ALL'} ? 'page' : null">すべて</a>
+    <a th:href="@{/admin/survey(period='BEFORE')}" th:attr="aria-current=${period == 'BEFORE'} ? 'page' : null">変更前</a>
+    <a th:href="@{/admin/survey(period='AFTER')}" th:attr="aria-current=${period == 'AFTER'} ? 'page' : null">変更後</a>
+    <p class="field-help">3問の簡単診断を公開した前後で分けています。いつ診断したか、追加診断を使ったかは記録していません。</p>
+  </nav>
+  <p class="admin-notice error" role="alert" th:if="${report == null}">回答を取得できませんでした。時間をおいて<a th:href="@{/admin/survey(period=${period})}">再読み込み</a>してください。</p>
   <th:block th:if="${report != null}">
     <section class="admin-panel">
       <div class="admin-panel-heading">
@@ -41,9 +47,9 @@
         <p class="admin-empty-state" th:if="${comments.empty}">自由記述はまだありません。</p>
         <p class="admin-report-comment" th:each="comment : ${comments.content}" th:text="${comment}"></p>
         <nav class="pagination" aria-label="自由記述のページ" th:if="${comments.totalPages > 1}">
-          <a th:if="${comments.hasPrevious()}" th:href="@{/admin/survey(page=${comments.number - 1})} + '#comments'">前へ</a>
+          <a th:if="${comments.hasPrevious()}" th:href="(${period == 'ALL'} ? @{/admin/survey(page=${comments.number - 1})} : @{/admin/survey(page=${comments.number - 1},period=${period})}) + '#comments'">前へ</a>
           <span th:text="|${comments.number + 1} / ${comments.totalPages} ページ|"></span>
-          <a th:if="${comments.hasNext()}" th:href="@{/admin/survey(page=${comments.number + 1})} + '#comments'">次へ</a>
+          <a th:if="${comments.hasNext()}" th:href="(${period == 'ALL'} ? @{/admin/survey(page=${comments.number + 1})} : @{/admin/survey(page=${comments.number + 1},period=${period})}) + '#comments'">次へ</a>
         </nav>
       </section>
     </th:block>
