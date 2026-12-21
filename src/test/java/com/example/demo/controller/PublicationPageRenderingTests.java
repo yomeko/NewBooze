@@ -33,9 +33,12 @@ class PublicationPageRenderingTests {
     }
 
     @Test void unsetContactDoesNotCreateAnAddressOrSubmissionForm() throws Exception {
-        assertThat(render("/contact", new PublicationInformation("", "")))
+        String page = render("/contact", new PublicationInformation("", ""));
+        assertThat(page)
                 .contains("問い合わせ窓口は準備中", "href=\"/mypage/account\"", "href=\"/forgot-password\"")
-                .doesNotContain("mailto:", "method=\"post\"");
+                .doesNotContain("mailto:", "action=\"/contact\"");
+        // 共通ヘッダーの検索フォームと、問い合わせ本文の送信フォームを区別する。
+        assertThat(page.substring(page.indexOf("<main"), page.indexOf("</main>"))).doesNotContain("<form");
     }
 
     @Test void configuredContactProducesOnlyTheIntendedMailtoAddress() throws Exception {

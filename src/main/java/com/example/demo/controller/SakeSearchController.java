@@ -3,12 +3,14 @@ package com.example.demo.controller;
 import com.example.demo.security.CustomUserDetails;
 import com.example.demo.service.AnalyticsRequestPolicy;
 import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestAutoSave;
 import com.example.demo.service.GuestService;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeInteractionService;
 import com.example.demo.service.SakePageService;
 import com.example.demo.service.SearchRecommendationService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.servlet.view.RedirectView;
 
 /**
@@ -34,14 +37,17 @@ public class SakeSearchController {
     private final SakeInteractionService interactions;
     private final GuestService guests;
     private final SearchRecommendationService recommendations;
+    private final GuestAutoSave autoSave;
 
     public SakeSearchController(SakeCatalogService catalogService, SakePageService pages,
-            SakeInteractionService interactions, GuestService guests, SearchRecommendationService recommendations) {
+            SakeInteractionService interactions, GuestService guests, SearchRecommendationService recommendations,
+            GuestAutoSave autoSave) {
         this.catalogService = catalogService;
         this.pages = pages;
         this.interactions = interactions;
         this.guests = guests;
         this.recommendations = recommendations;
+        this.autoSave = autoSave;
     }
 
     /**
@@ -50,14 +56,21 @@ public class SakeSearchController {
      */
     @PostMapping("/search")
     public RedirectView submitSearch(@RequestParam Map<String, String> request,
-                            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest servletRequest) {
+                            @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest servletRequest,
+                            HttpServletResponse response, RedirectAttributes attributes) {
         Long userId = principal == null ? null : principal.getUserId();
-        String guestToken = principal == null ? GuestAccess.token(servletRequest) : null;
-        if ((userId != null || guestToken != null) && AnalyticsRequestPolicy.isHumanAction(servletRequest)) {
-            String taste = request.getOrDefault("taste", "").trim();
-            if (taste.isBlank()) taste = keywordTag(request.getOrDefault("keyword", ""));
+        if (AnalyticsRequestPolicy.isHumanAction(servletRequest)) {
+            String selected = request.getOrDefault("taste", "").trim();
+            String taste = selected.isBlank() ? keywordTag(request.getOrDefault("keyword", "")) : selected;
             if (!taste.isBlank() && catalogService.tastes().contains(taste)) {
-                recommendations.recordSearch(userId, guestToken, taste);
+                if (userId != null) {
+                    recommendations.recordSearch(userId, null, taste);
+                } else if (autoSave.save(servletRequest, response,
+                        token -> recommendations.recordSearch(null, token, taste)) == null) {
+                    attributes.addFlashAttribute("guestSearchError", "検索結果を表示しました。今回は検索したタグを保存できませんでした。");
+                } else {
+                    attributes.addFlashAttribute("guestTagSaved", true);
+                }
             }
         }
         var filters = SakeSearchQuery.parameters(request);
@@ -106,6 +119,9 @@ public class SakeSearchController {
         Long userId = principal == null ? null : principal.getUserId();
         String guestToken = principal == null ? GuestAccess.token(servletRequest) : null;
         boolean guestActive = guestToken != null && guests.isActive(guestToken);
+        if (!guestActive && model.containsAttribute("guestTagSaved")) {
+            model.addAttribute("guestSearchError", "Cookieを確認できないため、検索したタグを次回のおすすめに使えません。");
+        }
         var profile = (userId != null || guestActive) && "recommended".equals(sort)
                 ? recommendations.profile(userId, guestToken) : null;
         var result = profile == null ? catalogService.search(keyword, name, type, minPrice, maxPrice, taste, sort, page)
@@ -170,6 +186,10 @@ public class SakeSearchController {
         String guestToken = principal == null ? GuestAccess.token(servletRequest) : null;
         boolean guestActive = guestToken != null && guests.isActive(guestToken);
         model.addAttribute("guestActive", guestActive);
+        if (!guestActive && model.containsAttribute("guestFavoriteAdded")) {
+            model.asMap().remove("success");
+            model.addAttribute("error", "Cookieを確認できませんでした。このブラウザでは保存した銘柄を開けません。");
+        }
         model.addAttribute("favorite", principal == null ? guestActive && guests.isFavorite(guestToken, id)
                 : interactions.isFavorite(principal.getUserId(), id));
         var saved = principal == null ? java.util.Optional.<SakeInteractionService.Review>empty()

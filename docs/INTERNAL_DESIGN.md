@@ -1,16 +1,16 @@
 # 一升の出会い 内部設計書
 
-版数 第3.1版　更新日 2026年12月21日
+版数 第3.2版　更新日 2026年12月21日
 
 本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは31テーブルで、2026年11月18日時点の22テーブルに、ゲストの保存・移行集計と会員の検索タグを管理する7テーブル、会員用パスキーと利用後アンケートの各1テーブルを追加した。
 
-確認基準日　2026年12月21日。利用後アンケートは隔離環境で確認した。12月18日の公開版には含まれていない。公開時の確認記録はPUBLIC_RELEASE_CHECK.mdを参照する。
+確認基準日　2026年12月21日。ゲストの自動保存は隔離環境で確認した。公開時の確認記録はPUBLIC_RELEASE_CHECK.mdを参照する。
 
 ## 1 文書の位置づけ
 
 ### 1.1 目的と対象
 
-要件定義書 第3.4版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第2.2版、DB設計は第0.8版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第3.5版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第2.3版、DB設計は第0.9版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
@@ -109,7 +109,7 @@ sake_page_detailsはsakeと最大1対1で、sake_idはBIGINT UNSIGNEDの主キ�
 
 ### 3.3 保存ルール
 
-ブラウザ保存を選んだゲストの診断は、回答とタグ得点のスナップショットをDBに保存する。会員の診断ではセッションと回答を作成し、今回集計したタグの嗜好スコアを上書きする。今回登場しない過去のタグは残る。診断結果の推薦には送信された回答を集計したMapを使う。保存を開始していないゲストの結果はHTTPセッションで一時表示し、結果画面から保存を選べる。共通問の中立回答には加点せず、対応する分岐を省く。進捗は未確定の分岐を含む最大数から、回答後の4〜6問へ更新する。得点が空でも回答履歴を保存でき、好みを断定しない候補を表示する。
+ゲストの診断は最初の有効な回答送信から、回答とタグ得点をDBに自動保存する。会員の診断ではセッションと回答を作成し、今回集計したタグの嗜好スコアを上書きする。今回登場しない過去のタグは残る。診断結果の推薦には送信された回答を集計したMapを使う。上限により保存できない結果はHTTPセッションで一時表示する。共通問の中立回答には加点せず、対応する分岐を省く。進捗は未確定の分岐を含む最大数から、回答後の4〜6問へ更新する。得点が空でも回答履歴を保存でき、好みを断定しない候補を表示する。
 
 商品詳細はsake_page_detailsに保存されていれば優先する。なければsake-pages.json、その銘柄も未登録ならDBの基本情報で補完する。レビューは1人・1銘柄で更新し、公開平均・件数・一覧はpublished=1だけを対象とする。
 
@@ -127,7 +127,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 | 検索 search.html | 現在の検索条件の表示・保持、条件解除、6件のページング |
 | 商品 detail.html | 基本情報と容量別価格、紹介、タグ、購入先、レビューとお気に入り |
 | 診断 diagnosis.html | 共通4問＋回答別0〜2問、中立回答、戻る・次へ、経路変更時の不要回答破棄、離脱確認 |
-| 結果 diagnosis-result.html | 先頭候補と保存入口、他候補の短い比較一覧、容量価格、保存方法と開閉式の傾向・回答説明 |
+| 結果 diagnosis-result.html | 先頭候補と保存状況へのリンク、他候補の短い比較一覧、容量価格、保存状況と開閉式の傾向・回答説明 |
 | 利用後アンケート survey.html | ログイン不要の5問、入力エラー、回答済みの表示 |
 | アンケート集計 admin/survey.html | 選択肢別の件数・割合、自由記述の一覧とページ送り |
 | 認証 auth配下 | ログイン、会員登録、メール認証の確認・完了・再送、パスワード再設定の要求・確定 |
@@ -146,7 +146,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 
 スマートフォン用の非表示・ドロップダウン指定は.site-header .main-navに限定する。検索のページ送りは現在ページと次の5ページまでの最大6番号と前後の移動リンクを1行で表示する。末尾は残りの番号だけを表示し、幅が足りない場合はボタンの余白を保って横スクロールできる。現在ページにaria-currentを付ける。設定画面のマイページに戻るリンクも全幅で表示する。
 
-home.jsは3記事を左右・ドット・キー・スワイプで切り替える。JavaScript有効時は初期記事を無作為に選び、手動で開始する。再生操作で7秒間隔になり、動きを減らす設定では自動を停止する。sake-comparisonは香り・甘さ・飲み口を文字で示す。未登録は未確認とし、比較用の棒は使わない。検索では紹介だけを開閉欄に置き、写真は開閉にかかわらず表示する。検索・診断の複数操作カードは全面詳細リンクの疑似要素を解除し、個別リンクのフォーカス枠と保存・紹介欄の操作を保つ。検索カードは幅に応じて3・2・1列とし、詳細条件はdetailsで開閉する。SakePageService.pricesForIdsは紹介JSONをID指定で一括取得する。SakePriceComparisonの720ml価格を表示・価格帯・価格順に共用し、比較不能の件数もSakePageDtoへ渡す。SakeSearchQueryは許可した検索条件とfrom=diagnosis、UUID形式のresultIdだけを引き継ぎ、任意URLを戻り先に使わない。GuestControllerは初回保存の確認フォームとPOST後の遷移にも同じ条件を渡す。
+home.jsは3記事を左右・ドット・キー・スワイプで切り替える。JavaScript有効時は初期記事を無作為に選び、手動で開始する。再生操作で7秒間隔になり、動きを減らす設定では自動を停止する。sake-comparisonは香り・甘さ・飲み口を文字で示す。未登録は未確認とし、比較用の棒は使わない。検索では紹介だけを開閉欄に置き、写真は開閉にかかわらず表示する。検索・診断の複数操作カードは全面詳細リンクの疑似要素を解除し、個別リンクのフォーカス枠と保存・紹介欄の操作を保つ。検索カードは幅に応じて3・2・1列とし、詳細条件はdetailsで開閉する。SakePageService.pricesForIdsは紹介JSONをID指定で一括取得する。SakePriceComparisonの720ml価格を表示・価格帯・価格順に共用し、比較不能の件数もSakePageDtoへ渡す。SakeSearchQueryは許可した検索条件とfrom=diagnosis、UUID形式のresultIdだけを引き継ぎ、任意URLを戻り先に使わない。GuestControllerは初回の銘柄保存も1回のPOSTで処理し、同じ条件で詳細へ戻す。
 
 ## 5 クラスと保存処理
 
@@ -216,11 +216,11 @@ AuthenticationRateLimitFilterはCSRF確認後、認証・SMTP送信より前に�
 | /signup、/forgot-password | URL・IPごと5回／15分 |
 | /reset-password、/verify-email/resend | URL・IPごと10回／15分 |
 | /verify-email | IPごと20回／15分 |
-| /guest/start、/diagnosis/save-guest | 2入口を合算してIPごと10回／15分 |
+| ゲスト自動作成、/guest/start、/diagnosis/save-guest | IPごと合算10回／15分 |
 | /diagnosis/result | 会員・匿名ともIPごと30回／15分 |
 | /survey | 診断と別にIPごと30回／15分 |
 
-超過はHTTP 429、待ち時間のRetry-After、no-storeと日本語案内を返す。AuthenticationRateLimiterはIPやログインIDの原文を保持せずSHA-256で管理キーを作り、最大20000件をプロセス内メモリーに保持する。満杯時は有効な制限を追い出さず、新しい要求を待たせる。再起動で記録は消え、複数インスタンスでは共有の制限機構が必要となる。IPはrequest.getRemoteAddr()を使い、X-Forwarded-For等を直接信用しない。単一プロキシのIPに全利用者が集約される構成では正当な利用も同じ制限になるため、公開前に信頼するプロキシと利用者IPの取得方法を決めて検証する。
+自動作成の制限時は保存を見送り、診断・検索結果を表示する。フィルターでの超過はHTTP 429、待ち時間のRetry-After、no-storeと日本語案内を返す。AuthenticationRateLimiterはIPやログインIDの原文を保持せずSHA-256で管理キーを作り、最大20000件をプロセス内メモリーに保持する。満杯時は有効な制限を追い出さず、新しい要求を待たせる。再起動で記録は消え、複数インスタンスでは共有の制限機構が必要となる。IPはrequest.getRemoteAddr()を使い、X-Forwarded-For等を直接信用しない。単一プロキシのIPに全利用者が集約される構成では正当な利用も同じ制限になるため、公開前に信頼するプロキシと利用者IPの取得方法を決めて検証する。
 
 ### 5.5 公開案内と設定
 
@@ -261,11 +261,11 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | GET | / | HomeControllerのランダム比較 |
 | GET | /gacha | drawなしは抽選前、UUID形式のdrawは会員・匿名を区別して抽選結果を最大10件保持 |
 | POST | /search | 明示したタグ検索を記録し、条件付きGETへ移動 |
-| GET | /guest | このブラウザの記録、保存開始の案内 |
-| POST | /guest/start | ブラウザ保存を開始し指定画面へ移動 |
-| POST | /diagnosis/save-guest | セッション内の未保存結果をブラウザ保存 |
+| GET | /guest | このブラウザの記録、自動保存の案内 |
+| POST | /guest/start | 旧画面との互換用に保存を開始し指定画面へ移動 |
+| POST | /diagnosis/save-guest | セッション内の未保存結果の保存を再試行 |
 | POST | /guest/diagnosis/favorite | 保存元Cookieを照合し診断結果から銘柄保存・解除 |
-| POST | /guest/sake/{id}/favorite | 有効なCookieで銘柄詳細の保存・解除 |
+| POST | /guest/sake/{id}/favorite | 銘柄を保存・解除。初回追加時にCookieを発行 |
 | GET | /guide | 初心者ガイド |
 | GET | /search | keyword、name、type、taste、priceRange、sort、page |
 | GET | /sake/{id} | 商品と公開レビュー、reviewSort、reviewPage |
@@ -274,7 +274,7 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | GET | /sake/images/{filename} | 商品画像 |
 | GET | /sake/reviewers/{userId}/profile-image | 公開レビュー投稿者のプロフィール画像 |
 | GET | /diagnosis | 診断設問 |
-| POST | /diagnosis/result | 回答を集計し、会員または有効なゲストCookieの分を保存してGETへ移動 |
+| POST | /diagnosis/result | 有効な回答を集計し、会員・ゲストの記録を自動保存してGETへ移動 |
 | GET | /diagnosis/result | resultIdで一時結果を表示。ID省略時は有効なゲストの最新保存結果を表示 |
 | POST | /passkeys/options、/passkeys/login | 追加構成のみ、未ログインで認証開始・確定 |
 | GETとPOST | /login | フォームとSpring Security認証 |
@@ -367,15 +367,17 @@ gacha-animation.jsはgacha.option.animationとgacha.option.skipをlocalStorage�
 |---|---|
 | GET /guest、POST /guest/start | Cookieからゲストを照合。GETは記録の表示、POSTは期限付きCookieの発行と利用画面への移動。 |
 | POST /diagnosis/save-guest、GET /diagnosis/result | セッション内の未保存結果を一度保存できる。結果IDなしのGETでは有効なゲストの最新結果を読み込む。 |
-| POST /guest/diagnosis/favorite、POST /guest/sake/{id}/favorite | 有効なCookieの記録に銘柄を追加・解除。POSTとCSRF保護を適用する。 |
+| POST /guest/diagnosis/favorite、POST /guest/sake/{id}/favorite | 銘柄詳細の初回追加ではゲストを作成。既存記録の変更には有効なCookieが必要。 |
 | POST /signup、POST /verify-email | 認証待ち会員に開始元を関連付け、確認完了と同じトランザクションで一致したCookieの記録を引き継ぐ。 |
-| POST /search、GET /search | 明示したタグ検索の日付を更新してGETへ転送。検索条件で絞った後、おすすめ順だけ診断0.70、保存銘柄0.22、検索タグ0.08で並べてページ分けする。 |
+| POST /search、GET /search | 検索画面・ヘッダーから送信した有効なタグを初回から記録してGETへ転送。検索条件で絞った後、おすすめ順だけ診断0.70、保存銘柄0.22、検索タグ0.08で並べてページ分けする。 |
 | 診断結果の好みカード | ブラウザでCanvasに描画しPNGに保存。日時・タグの説明・選択した銘柄・メモを含められる。 |
 | GET /admin/guest-funnel | ADMIN権限。日本時間の利用開始日で範囲を指定し、登録の各段階・引き継ぎと本登録率を表示する。 |
 
-GuestAccessは32バイト乱数のURL-safeトークンの形式を検証し、サーバー側の照合にはSHA-256を使う。issho_guestはHttpOnly、SameSite=Laxとし、HTTPSの場合はSecureとする。GuestServiceは固定30日の期限と対象Cookieを照合し、CSRF保護下のPOSTで診断、銘柄、タグ検索を保存する。期限切れのゲスト記録は定期処理で削除し、検索タグは直近14日分を扱う。利用できるのはサービスの提供期間内で、サービスが先に終了すれば30日未満でも利用できない。これらの期限は、終了後の会員データ・バックアップ・匿名研究集計の保持期限を決めるものではない。記録ページから再閲覧できる診断は最新の1件のみと案内し、最大30件の保存上限と区別する。セッション内のゲスト結果も保存後は保存元のCookieと照合する。認証確定後はセッションを更新し、移行済みのCookieを無効にする。既存DBの差分、期限の処理、推薦計算、計測の運用は [GUEST_DISCOVERY.md](GUEST_DISCOVERY.md) を参照する。
+GuestAutoSaveは未ログインの診断完了、有効なタグ検索、銘柄詳細からの追加で動く。先読みと識別可能なボットは除く。有効なCookieがなければ、ゲスト行と初回の記録を同一トランザクションで保存し、成功時にCookieを発行する。既存の有効なCookieは再発行しない。
 
-ゲスト作成が可能なPOST /guest/startとPOST /diagnosis/save-guestはguest-startの共通キーでIPごと10回／15分を数える。POST /diagnosis/resultはIPごと30回／15分を別に数え、会員・匿名とも対象にする。CSRF検証後に制限し、GETの結果表示は制限しない。GuestService.saveDiagnosisはゲストの親行をFOR UPDATEでロックし、同じトランザクション内で件数を確認して30件未満の場合だけ追加する。30件以上なら既存の記録を削除・更新せずfalseを返し、Controllerは未保存の結果と日本語の案内を表示する。登録への引き継ぎでも保存済みの最大30件を維持する。スキーマ変更は不要。
+GuestAccessは32バイト乱数のURL-safeトークンの形式を検証し、サーバー側の照合にはSHA-256を使う。issho_guestはHttpOnly、SameSite=Laxとし、HTTPSの場合はSecureとする。GuestServiceは固定30日の期限と対象Cookieを照合し、CSRF保護下のPOSTで診断、銘柄、タグ検索を保存する。期限切れのゲスト記録は定期処理で削除し、検索タグは直近14日分を扱う。利用できるのはサービスの提供期間内で、サービスが先に終了すれば30日未満でも利用できない。これらの期限は、終了後の会員データ・バックアップ・匿名研究集計の保持期限を決めるものではない。記録ページから再閲覧できる診断は最新の1件のみと案内し、最大30件の保存上限と区別する。セッション内の保存済み結果もCookieと照合する。初回の転送でCookieが返らないときだけ、同じセッションのフラッシュ属性と結果IDを照合して今回の回答を一時表示する。認証確定後はセッションを更新し、移行済みのCookieを無効にする。既存DBの差分、期限の処理、推薦計算、計測の運用は [GUEST_DISCOVERY.md](GUEST_DISCOVERY.md) を参照する。
+
+自動保存の新規作成とPOST /guest/start、POST /diagnosis/save-guestはguest-startの共通キーでIPごと10回／15分を数える。POST /diagnosis/resultはIPごと30回／15分を別に数え、会員・匿名とも対象にする。CSRF検証後に制限し、GETの結果表示は制限しない。GuestService.saveDiagnosisはゲストの親行をFOR UPDATEでロックし、同じトランザクション内で件数を確認して30件未満の場合だけ追加する。30件以上なら既存の記録を削除・更新せずfalseを返し、Controllerは未保存の結果と日本語の案内を表示する。登録への引き継ぎでも保存済みの最大30件を維持する。スキーマ変更は不要。
 
 ## 8 設定と残課題
 
@@ -414,6 +416,8 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 残る確認は本番メールの実受信、管理者の認証後の操作、定期バックアップの実行、終了時の停止・削除、公開期間の利用者調査である。
 
 ## 9 改版履歴
+
+2026年12月21日　第3.2版　ゲストの初回保存とCookie発行、再利用、作成回数の制限を更新。
 
 2026年12月21日　第3.1版　アンケートの保存、二重送信防止、権限と集計処理を追加。
 

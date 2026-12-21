@@ -13,8 +13,8 @@
       <span class="logo-name">一升<span>の出会い</span></span>
     </a>
 
-    <!-- ヘッダーの検索はGET /searchへkeywordを渡す。各画面で同じ検索入口を使える。 -->
-    <form class="header-search" role="search" th:action="@{/search}" method="get">
+    <!-- 検索画面と同じくタグに一致した送信だけを記録し、閲覧用のURLに移動する。 -->
+    <form class="header-search" role="search" th:action="@{/search}" method="post">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
       <label class="visually-hidden" for="header-keyword">日本酒を検索</label>
       <input id="header-keyword" name="keyword" type="search" placeholder="銘柄・酒蔵・地域から探す">

@@ -5,6 +5,7 @@ import com.example.demo.entity.SakeType;
 import com.example.demo.model.SakePage;
 import com.example.demo.repository.SakeRepository;
 import com.example.demo.repository.SakeTagRepository;
+import com.example.demo.service.GuestAutoSave;
 import com.example.demo.service.GuestService;
 import com.example.demo.service.ProductImagePublicationService;
 import com.example.demo.service.SakeCatalogService;
@@ -76,7 +77,8 @@ class ProductImageRenderingTests {
         views.setTemplateEngine(engine);
         views.setCharacterEncoding(StandardCharsets.UTF_8.name());
         mvc = MockMvcBuilders.standaloneSetup(new SakeSearchController(catalog, pages, interactions,
-                        mock(GuestService.class), mock(SearchRecommendationService.class)))
+                        mock(GuestService.class), mock(SearchRecommendationService.class),
+                        mock(GuestAutoSave.class)))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setViewResolvers(views).build();
     }

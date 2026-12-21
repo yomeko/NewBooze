@@ -3,6 +3,7 @@ package com.example.demo.controller;
 import com.example.demo.security.CustomUserDetails;
 import com.example.demo.service.AnalyticsRequestPolicy;
 import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestAutoSave;
 import com.example.demo.service.GuestService;
 import com.example.demo.service.SakeCatalogService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,11 +27,13 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class GuestController {
     private final GuestService guests;
     private final GuestAccess access;
+    private final GuestAutoSave autoSave;
     private final SakeCatalogService catalog;
 
-    public GuestController(GuestService guests, GuestAccess access, SakeCatalogService catalog) {
+    public GuestController(GuestService guests, GuestAccess access, GuestAutoSave autoSave, SakeCatalogService catalog) {
         this.guests = guests;
         this.access = access;
+        this.autoSave = autoSave;
         this.catalog = catalog;
     }
 
@@ -51,12 +54,8 @@ public class GuestController {
                     .map(catalog::findById).flatMap(Optional::stream).toList());
             if (AnalyticsRequestPolicy.isHumanNavigation(request)) guests.markOffer(token);
         } else {
-            model.addAttribute("next", next.equals("search") ? "search" : "diagnosis");
             if (next.equals("sake") && sakeId != null) {
-                catalog.findById(sakeId).ifPresent(sake -> {
-                    model.addAttribute("next", "sake");
-                    model.addAttribute("selectedSake", sake);
-                });
+                catalog.findById(sakeId).ifPresent(sake -> model.addAttribute("selectedSake", sake));
             }
         }
         return "guest";
@@ -91,13 +90,18 @@ public class GuestController {
     @PostMapping("/guest/sake/{id}/favorite")
     public String favorite(@PathVariable long id, @RequestParam boolean selected,
                            @RequestParam Map<String, String> query, HttpServletRequest request,
-                           @AuthenticationPrincipal CustomUserDetails principal, RedirectAttributes redirect) {
+                           @AuthenticationPrincipal CustomUserDetails principal, HttpServletResponse response,
+                           RedirectAttributes redirect) {
         if (principal != null) return "redirect:/sake/" + id + SakeSearchQuery.suffix(query);
         if (catalog.findById(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        if (guests.setFavorite(GuestAccess.token(request), id, selected)) {
+        boolean saved = selected
+                ? autoSave.save(request, response, token -> guests.setFavorite(token, id, true)) != null
+                : guests.setFavorite(GuestAccess.token(request), id, false);
+        if (saved) {
             redirect.addFlashAttribute("success", selected ? "気になる銘柄に保存しました。" : "気になる銘柄から外しました。");
+            if (selected) redirect.addFlashAttribute("guestFavoriteAdded", true);
         } else {
-            redirect.addFlashAttribute("error", "このブラウザの保存情報を確認できませんでした。もう一度、保存を始めてください。");
+            redirect.addFlashAttribute("error", "このブラウザの記録を更新できませんでした。時間をおいてもう一度お試しください。");
         }
         return "redirect:/sake/" + id + SakeSearchQuery.suffix(query) + "#favorite";
     }

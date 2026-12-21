@@ -2,20 +2,20 @@
 
 更新日　2026年12月21日
 
-利用後アンケートを反映した4文書。提出用の旧版を残し、改版したWordと同名Markdownの本文を照合した。
+ゲストの自動保存を反映した4文書。提出用の旧版を残し、改版したWordと同名Markdownの本文を照合した。
 
 | 資料 | 最新版 | 直前の版 | Word | Markdown |
 |---|---|---|---|---|
-| 要件定義書 | 第3.4版 | 第3.3版 | [提出・編集用](REQUIREMENTS.docx) | [本文](REQUIREMENTS.md) |
-| 外部設計書 | 第2.2版 | 第2.1版 | [提出・編集用](EXTERNAL_DESIGN.docx) | [本文](EXTERNAL_DESIGN.md) |
-| 内部設計書 | 第3.1版 | 第3.0版 | [提出・編集用](INTERNAL_DESIGN.docx) | [本文](INTERNAL_DESIGN.md) |
-| DB設計書 | 第0.8版 | 第0.7版 | [提出・編集用](DB_DESIGN.docx) | [本文とER図](DB_DESIGN.md) |
+| 要件定義書 | 第3.5版 | 第3.4版 | [提出・編集用](REQUIREMENTS.docx) | [本文](REQUIREMENTS.md) |
+| 外部設計書 | 第2.3版 | 第2.2版 | [提出・編集用](EXTERNAL_DESIGN.docx) | [本文](EXTERNAL_DESIGN.md) |
+| 内部設計書 | 第3.2版 | 第3.1版 | [提出・編集用](INTERNAL_DESIGN.docx) | [本文](INTERNAL_DESIGN.md) |
+| DB設計書 | 第0.9版 | 第0.8版 | [提出・編集用](DB_DESIGN.docx) | [本文とER図](DB_DESIGN.md) |
 
 卒業研究フォルダの提出用Wordを同じ内容に更新した。公開確認と検証範囲は [一般公開の切り替えと復元試験](PUBLIC_RELEASE_CHECK.md) を参照。
 
 ## 照合した基準
 
-公開時の基準は release/20261218（9d072ca）。今回のアンケートは feature/anonymous-survey で追加し、隔離環境で確認した。
+公開時の基準は release/20261218（9d072ca）。利用後アンケートを追加した fabe8ad を基に、ゲストの自動保存を隔離環境で確認した。
 
 | 対象 | 確認結果と主な根拠 |
 |---|---|
@@ -25,6 +25,7 @@
 | 写真・購入先・タグ | SakeCatalogService、SakePageService、CatalogMedia、detail.html。DB・詳細JSON・説明文・台帳を用途に応じて補完。写真と紹介の下に味わいタグを配置 |
 | 管理者の認証と監査 | SecurityConfig、AdminTotp、AdminAudit、SecurityEvents。管理者のTOTP、コード再利用防止、監査、設定時の通知、CSP |
 | 会員用パスキー | build.gradle、src/passkeys/java。-Ppasskeysで追加する任意構成。認証済み一般会員1人1件、管理者は対象外 |
+| ゲストの自動保存 | [保存と集計](GUEST_DISCOVERY.md)。診断完了・タグ検索・銘柄追加の初回にCookieを発行し、有効な記録を再利用 |
 | 利用後アンケート | [設問と導入手順](GUEST_DISCOVERY.md#利用後アンケート)。/surveyで匿名回答、/admin/surveyで管理者が集計と自由記述を確認 |
 | DB定義 | data/create_issho_no_deai.sql。31テーブル・外部キー37本。DB設計書の全テーブル・列・キーと照合 |
 | 技術構成 | build.gradle、gradle-wrapper.properties。Java 21、Spring Boot 4.1.1、Gradle 9.5.1。版数はこのリポジトリの設定値 |

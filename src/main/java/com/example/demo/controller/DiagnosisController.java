@@ -6,6 +6,7 @@ import com.example.demo.security.CustomUserDetails;
 import com.example.demo.service.AnalyticsRequestPolicy;
 import com.example.demo.service.DiagnosisService;
 import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestAutoSave;
 import com.example.demo.service.GuestService;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeInteractionService;
@@ -37,7 +38,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 /**
  * 好み診断の質問画面、結果画面、本人の診断履歴を担当する。
  * 質問の回答をDiagnosisServiceへ渡し、好みの特徴とおすすめ銘柄をHTMLへ渡す。
- * 会員とブラウザ保存を選んだゲストの回答を保存する。
+ * 会員の回答はアカウントに、ゲストの回答はブラウザ単位で自動保存する。
  */
 @Controller
 public class DiagnosisController {
@@ -50,16 +51,18 @@ public class DiagnosisController {
     private final SakeInteractionService interactions;
     private final GuestService guests;
     private final GuestAccess guestAccess;
+    private final GuestAutoSave autoSave;
     private final SakeCatalogService catalog;
     private final SakePageService pages;
 
     public DiagnosisController(DiagnosisService diagnosisService, SakeInteractionService interactions,
-                               GuestService guests, GuestAccess guestAccess, SakeCatalogService catalog,
+                               GuestService guests, GuestAccess guestAccess, GuestAutoSave autoSave, SakeCatalogService catalog,
                                SakePageService pages) {
         this.diagnosisService = diagnosisService;
         this.interactions = interactions;
         this.guests = guests;
         this.guestAccess = guestAccess;
+        this.autoSave = autoSave;
         this.catalog = catalog;
         this.pages = pages;
     }
@@ -68,12 +71,11 @@ public class DiagnosisController {
      * 質問文と選択肢の一覧を準備し、diagnosis.htmlへ渡す。
      */
     @GetMapping("/diagnosis")
-    public String diagnosis(@AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request, Model model) {
+    public String diagnosis(Model model) {
         var questions = diagnosisService.questions();
         model.addAttribute("questions", questions);
         model.addAttribute("questionCount", questions.stream().filter(q -> q.conditionChoiceId() == null).count()
                 + (questions.stream().anyMatch(q -> q.conditionChoiceId() != null) ? 2 : 0));
-        model.addAttribute("guestActive", principal == null && guests.isActive(GuestAccess.token(request)));
         return "diagnosis";
     }
 
@@ -97,31 +99,36 @@ public class DiagnosisController {
     }
 
     /**
-     * 選択肢IDを集計し、ログイン中なら診断履歴と好みの点数を保存する。
+     * 選択肢IDを集計し、会員またはゲストの診断履歴と好みの点数を保存する。
      * 表示用の結果はセッションに置き、再読み込みでフォームを再送しないようGETへ移動する。
      * 中立回答だけの場合も完了し、好みを断定しない候補一覧を表示する。
      */
     @PostMapping("/diagnosis/result")
     public String submit(@RequestParam(name = "choice", required = false) List<Long> choices,
                          @AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request,
-                         Model model, RedirectAttributes redirect) {
+                         HttpServletResponse response, Model model, RedirectAttributes redirect) {
         if (!diagnosisService.validAnswers(choices)) {
             model.addAttribute("diagnosisError", "回答を確認できませんでした。最初から診断してください。");
-            return diagnosis(principal, request, model);
+            return diagnosis(model);
         }
         Long loginUserId = principal != null ? principal.getUserId() : null;
         Map<String, Integer> preferences = diagnosisService.aggregateAndPersist(choices, loginUserId);
 
         var now = LocalDateTime.now(SITE_ZONE);
-        String token = principal == null ? GuestAccess.token(request) : null;
-        String guestMarker = token != null && guests.saveDiagnosis(token, choices, preferences, now)
-                ? GuestAccess.fingerprint(token) : null;
-        if (token != null && guestMarker == null) {
-            redirect.addFlashAttribute("guestError", GuestService.DIAGNOSIS_SAVE_ERROR);
+        String token = principal == null ? autoSave.save(request, response,
+                guest -> guests.saveDiagnosis(guest, choices, preferences, now)) : null;
+        if (principal == null && token == null) {
+            redirect.addFlashAttribute("guestError", guests.isActive(GuestAccess.token(request))
+                    ? GuestService.DIAGNOSIS_SAVE_ERROR
+                    : "今回は自動保存できませんでした。結果はこの画面で確認し、好みカードを画像にできます。");
         }
-        var result = new DiagnosisResult(loginUserId, guestMarker, now, List.copyOf(choices), Map.copyOf(preferences),
-                List.copyOf(diagnosisService.answerSummaries(choices)));
-        redirect.addAttribute("resultId", recentResults(request, true).remember(result));
+        var result = new DiagnosisResult(loginUserId, GuestAccess.fingerprint(token), now, List.copyOf(choices),
+                Map.copyOf(preferences), List.copyOf(diagnosisService.answerSummaries(choices)));
+        String resultId = recentResults(request, true).remember(result);
+        if (token != null && !token.equals(GuestAccess.token(request))) {
+            redirect.addFlashAttribute("newGuestResultId", resultId);
+        }
+        redirect.addAttribute("resultId", resultId);
         return "redirect:/diagnosis/result";
     }
 
@@ -137,6 +144,15 @@ public class DiagnosisController {
             result = guests.latestDiagnosis(token).map(snapshot -> new DiagnosisResult(null, GuestAccess.fingerprint(token),
                     snapshot.takenAt(), snapshot.choices(), snapshot.preferences(),
                     diagnosisService.answerSummaries(snapshot.choices()))).orElse(null);
+        } else if (principal == null && token == null && resultId != null
+                && resultId.equals(model.getAttribute("newGuestResultId"))) {
+            // 初回の転送でCookieが返らなければ、今回送信した回答だけをセッションで表示する。
+            var results = recentResults(request, false);
+            result = results == null ? null : results.find(resultId);
+            if (result == null || result.userId() != null) return resultUnavailable(redirect);
+            result = result.withGuest(null);
+            model.addAttribute("cookieUnavailable", true);
+            model.addAttribute("guestError", "Cookieを確認できませんでした。今回の結果はこの画面でのみ確認できます。");
         } else {
             result = findResult(request, resultId, loginUserId);
         }

@@ -79,7 +79,7 @@ public class AuthenticationRateLimiter {
         var rules = new ArrayList<Rule>();
         String ip = address == null ? "unknown" : address;
         if ("/guest/start".equals(action) || "/diagnosis/save-guest".equals(action)) {
-            // どちらからもゲストを作成できるため、URLを切り替えても同じ予算を使う。
+            // 自動保存時の新規発行も /guest/start として数え、入口を切り替えても上限を共有する。
             rules.add(new Rule(hash("guest-start:ip:" + ip), 10, Duration.ofMinutes(15)));
         } else if ("/diagnosis/result".equals(action) || "/survey".equals(action)) {
             rules.add(new Rule(hash(action + ":ip:" + ip), 30, Duration.ofMinutes(15)));

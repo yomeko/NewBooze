@@ -89,7 +89,7 @@ class DiagnosisTests {
         var submission = mvc.perform(post("/diagnosis/result").with(csrf()).param("choice", choices))
                 .andExpect(redirectedUrlPattern("/diagnosis/result?resultId=*"))
                 .andReturn();
-        mvc.perform(openResult(submission))
+        mvc.perform(openResult(submission).cookie(submission.getResponse().getCookie(GuestAccess.COOKIE_NAME)))
                 .andExpect(status().isOk())
                 .andExpect(view().name("diagnosis-result"))
                 .andExpect(content().string(containsString("味わい4象限")))
@@ -137,20 +137,22 @@ class DiagnosisTests {
                 .andExpect(flash().attribute("favoriteError", containsString("この銘柄は見つかりません")));
     }
 
-    @Test void guestCanSaveAnAnonymousResultOnceAndOpenItWithoutTheOriginalSession() throws Exception {
+    @Test void guestResultIsAutoSavedOnceAndCanReopenWithoutTheOriginalSession() throws Exception {
         String[] choices = firstChoiceRoute().stream().map(String::valueOf).toArray(String[]::new);
-        var submission = mvc.perform(post("/diagnosis/result").with(csrf()).param("choice", choices)).andReturn();
+        var submission = mvc.perform(post("/diagnosis/result").with(csrf()).param("choice", choices))
+                .andExpect(header().string("Set-Cookie", containsString("HttpOnly"))).andReturn();
+        Cookie cookie = submission.getResponse().getCookie(GuestAccess.COOKIE_NAME);
+        mvc.perform(openResult(submission).cookie(cookie)).andExpect(status().isOk())
+                .andExpect(model().attribute("guestSaved", true))
+                .andExpect(content().string(containsString("自動保存しました")))
+                .andExpect(content().string(not(containsString("/diagnosis/save-guest"))));
         var parameters = UriComponentsBuilder.fromUriString(submission.getResponse().getRedirectedUrl()).build().getQueryParams();
         String resultId = parameters.getFirst("resultId");
         var session = (MockHttpSession) submission.getRequest().getSession(false);
         mvc.perform(post("/diagnosis/save-guest").session(session).param("resultId", resultId))
                 .andExpect(status().isForbidden());
-        var saved = mvc.perform(post("/diagnosis/save-guest").session(session).with(csrf()).param("resultId", resultId))
-                .andExpect(redirectedUrl(submission.getResponse().getRedirectedUrl()))
-                .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
-                .andReturn();
-        Cookie cookie = saved.getResponse().getCookie(GuestAccess.COOKIE_NAME);
         mvc.perform(post("/diagnosis/save-guest").session(session).with(csrf()).cookie(cookie).param("resultId", resultId))
+                .andExpect(header().doesNotExist("Set-Cookie"))
                 .andExpect(redirectedUrl(submission.getResponse().getRedirectedUrl()));
         assertEquals(1L, jdbc.queryForObject("""
                 SELECT COUNT(*) FROM guest_diagnoses d JOIN guest_sessions g ON g.id = d.guest_id
@@ -174,11 +176,24 @@ class DiagnosisTests {
         mvc.perform(openResult(submission)).andExpect(redirectedUrl("/diagnosis"));
     }
 
+    @Test void aRejectedNewCookieOnlyAllowsTheImmediateResultAndNeverOpensStoredHistory() throws Exception {
+        String[] choices = firstChoiceRoute().stream().map(String::valueOf).toArray(String[]::new);
+        var submission = mvc.perform(post("/diagnosis/result").with(csrf()).param("choice", choices)).andReturn();
+        mvc.perform(openResult(submission)).andExpect(status().isOk())
+                .andExpect(model().attribute("guestSaved", false))
+                .andExpect(content().string(containsString("Cookieを確認できませんでした")))
+                .andExpect(content().string(not(containsString("/diagnosis/save-guest"))));
+        mvc.perform(openResult(submission)).andExpect(redirectedUrl("/diagnosis"));
+        mvc.perform(openResult(submission).cookie(new Cookie(GuestAccess.COOKIE_NAME, guests.start(null, false))))
+                .andExpect(redirectedUrl("/diagnosis"));
+    }
+
     @Test void refreshingResultKeepsOneSavedDiagnosisAndChecksItsOwner() throws Exception {
         var owner = account();
         String[] choices = firstChoiceRoute().stream().map(String::valueOf).toArray(String[]::new);
         var submission = mvc.perform(post("/diagnosis/result").with(user(owner)).with(csrf())
                         .param("choice", choices))
+                .andExpect(cookie().doesNotExist(GuestAccess.COOKIE_NAME))
                 .andExpect(redirectedUrlPattern("/diagnosis/result?resultId=*"))
                 .andReturn();
 
@@ -243,7 +258,8 @@ class DiagnosisTests {
         var choices = firstChoiceRoute();
         var submitted = mvc.perform(post("/diagnosis/result").with(csrf())
                 .param("choice", choices.stream().map(String::valueOf).toArray(String[]::new))).andReturn();
-        String html = mvc.perform(openResult(submitted)).andExpect(status().isOk())
+        String html = mvc.perform(openResult(submitted).cookie(submitted.getResponse().getCookie(GuestAccess.COOKIE_NAME)))
+                .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         org.assertj.core.api.Assertions.assertThat(html.indexOf("id=\"diagnosis-recommendations\""))
                 .isLessThan(html.indexOf("class=\"result-save\""))
@@ -287,6 +303,7 @@ class DiagnosisTests {
     // 回答を送らなかった場合は、結果を出さず質問画面へ戻ることを確認する。
     @Test void emptyAnswersReturnToQuiz() throws Exception {
         mvc.perform(post("/diagnosis/result").with(csrf())).andExpect(view().name("diagnosis"))
+                .andExpect(cookie().doesNotExist(GuestAccess.COOKIE_NAME))
                 .andExpect(content().string(containsString("回答を確認できませんでした")));
     }
 

@@ -61,15 +61,13 @@ public class SearchRecommendationService {
 
     // 検索フォームで選ばれ、現行銘柄に付いていると確認できたタグだけを受け取る。
     @Transactional
-    public void recordSearch(Long userId, String guestToken, String taste) {
-        if (userId == null && guestToken == null) return;
-        tags.findByName(taste).ifPresent(tag -> {
-            if (userId != null) {
-                memberSearch.record(userId, tag.getId(), LocalDate.now(clock));
-            } else {
-                guests.recordSearch(guestToken, List.of(tag.getId()));
-            }
-        });
+    public boolean recordSearch(Long userId, String guestToken, String taste) {
+        if (userId == null && guestToken == null) return false;
+        return tags.findByName(taste).map(tag -> {
+            if (userId == null) return guests.recordSearch(guestToken, List.of(tag.getId()));
+            memberSearch.record(userId, tag.getId(), LocalDate.now(clock));
+            return true;
+        }).orElse(false);
     }
 
     @Transactional(readOnly = true)

@@ -27,7 +27,7 @@
     <div class="actions">
       <a class="button primary" th:href="@{/diagnosis}">日本酒診断を始める</a>
       <a class="button" th:href="@{/search}">日本酒をさがす</a>
-      <a class="button" sec:authorize="isAnonymous()" th:href="@{/guest(next='diagnosis')}">登録せずに記録を残す</a>
+      <a class="button" sec:authorize="isAnonymous()" th:href="@{/guest}">このブラウザの記録</a>
     </div>
     <p class="hero-note">登録・ログインなしですぐに診断できます</p>
   </section>

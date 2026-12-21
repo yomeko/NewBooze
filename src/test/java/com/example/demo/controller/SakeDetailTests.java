@@ -152,7 +152,37 @@ class SakeDetailTests {
         }
     }
 
-    @Test void firstGuestSaveRetainsFiltersAcrossTheConsentFormAndSave() throws Exception {
+    @Test void aFirstFavoriteUsesOnePostAndRetainsSearchFiltersWithoutASetupScreen() throws Exception {
+        String path = "/guest/sake/1/favorite";
+        mvc.perform(post(path).param("selected", "true")).andExpect(status().isForbidden())
+                .andExpect(cookie().doesNotExist(GuestAccess.COOKIE_NAME));
+        mvc.perform(post(path).with(csrf()).param("selected", "false"))
+                .andExpect(cookie().doesNotExist(GuestAccess.COOKIE_NAME));
+        mvc.perform(post("/guest/sake/999999999/favorite").with(csrf()).param("selected", "true"))
+                .andExpect(status().isNotFound()).andExpect(cookie().doesNotExist(GuestAccess.COOKIE_NAME));
+        var first = mvc.perform(post(path).with(csrf()).param("selected", "true").param("page", "1")
+                        .param("sort", "standard"))
+                .andExpect(redirectedUrl("/sake/1?sort=standard&page=1#favorite"))
+                .andReturn().getResponse().getCookie(GuestAccess.COOKIE_NAME);
+        assertThat(guests.isFavorite(first.getValue(), 1)).isTrue();
+        mvc.perform(post(path).cookie(first).with(csrf()).param("selected", "false"))
+                .andExpect(cookie().doesNotExist(GuestAccess.COOKIE_NAME));
+        assertThat(guests.isFavorite(first.getValue(), 1)).isFalse();
+    }
+
+    @Test void expiredCookieIsReplacedWithoutReopeningItsRecords() throws Exception {
+        String old = guests.start(null, false);
+        guests.setFavorite(old, 2L, true);
+        jdbc.update("UPDATE guest_sessions SET expires_at = '2000-01-01' WHERE token_hash = ?", GuestAccess.fingerprint(old));
+        var fresh = mvc.perform(post("/guest/sake/1/favorite").with(csrf()).param("selected", "true")
+                        .cookie(new Cookie(GuestAccess.COOKIE_NAME, old)))
+                .andReturn().getResponse().getCookie(GuestAccess.COOKIE_NAME);
+        assertThat(fresh.getValue()).isNotEqualTo(old);
+        assertThat(guests.favorites(fresh.getValue())).containsExactly(1L);
+        assertThat(guests.isActive(old)).isFalse();
+    }
+
+    @Test void legacyGuestStartRetainsSearchFilters() throws Exception {
         var filters = new org.springframework.util.LinkedMultiValueMap<String, String>();
         filters.add("keyword", "純米+A&B");
         filters.add("taste", "フルーティー");
@@ -369,10 +399,11 @@ class SakeDetailTests {
         assertThat(interactions.isFavorite(owner.getUserId(), 1)).isFalse();
     }
 
-    @Test void anonymousFavoriteOpensGuestStartAndMemberActionsStillRequireLogin() throws Exception {
+    @Test void anonymousFavoriteSavesDirectlyAndMemberActionsStillRequireLogin() throws Exception {
         var owner = account();
         mvc.perform(get("/sake/1")).andExpect(status().isOk())
-            .andExpect(content().string(containsString("href=\"/guest?next=sake&amp;sakeId=1\"")))
+            .andExpect(content().string(containsString("action=\"/guest/sake/1/favorite\"")))
+            .andExpect(content().string(not(containsString("/guest?next=sake"))))
             .andExpect(content().string(containsString("href=\"/mypage/sake/1/review\"")));
 
         for (String action : java.util.List.of("favorite", "review")) {

@@ -3,7 +3,9 @@ package com.example.demo.controller;
 import com.example.demo.dto.SakePageDto;
 import com.example.demo.model.Sake;
 import com.example.demo.model.SakePage;
+import com.example.demo.security.AuthenticationRateLimiter;
 import com.example.demo.service.GuestAccess;
+import com.example.demo.service.GuestAutoSave;
 import com.example.demo.service.GuestService;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeInteractionService;
@@ -24,6 +26,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -60,8 +63,10 @@ class SakeSearchRenderingTests {
         var views = new ThymeleafViewResolver();
         views.setTemplateEngine(engine);
         views.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        var autoSave = new GuestAutoSave(guests, new GuestAccess("https://example.test"),
+                new AuthenticationRateLimiter(), mock(TransactionTemplate.class));
         mvc = MockMvcBuilders.standaloneSetup(new SakeSearchController(catalog, pages, interactions,
-                        guests, recommendations))
+                        guests, recommendations, autoSave))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setViewResolvers(views).build();
         when(catalog.types()).thenReturn(List.of("純米"));
@@ -78,7 +83,7 @@ class SakeSearchRenderingTests {
                 .andExpect(status().isOk()).andExpect(model().attribute("keyword", "新潟"))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(initial).contains("<label for=\"search-keyword\">キーワード</label>",
-                "value=\"新潟\"", "すべての条件を解除", "method=\"get\"", "登録せずに試す");
+                "value=\"新潟\"", "すべての条件を解除", "method=\"post\"", "自動保存");
 
         var sortRequest = formValues(initial);
         sortRequest.set("sort", "priceAsc");
@@ -97,6 +102,8 @@ class SakeSearchRenderingTests {
     }
 
     @Test void recordsOnlyExplicitKnownTasteSubmissionsFromTheIdentifiedBrowser() throws Exception {
+        when(guests.isActive(guestCookie.getValue())).thenReturn(true);
+        when(recommendations.recordSearch(null, guestCookie.getValue(), "辛口")).thenReturn(true);
         mvc.perform(post("/search").cookie(guestCookie).param("taste", "辛口")
                         .param("priceRange", "1500-2999").param("sort", "priceAsc").param("page", "3")
                         .param("returnTo", "https://example.invalid/"))
@@ -109,12 +116,12 @@ class SakeSearchRenderingTests {
                 .thenReturn(new SakePageDto(List.of(), 1, 2, 8));
         mvc.perform(get("/search").cookie(guestCookie).param("taste", "甘口").param("page", "1"))
                 .andExpect(status().isOk());
-        mvc.perform(post("/search").param("taste", "甘口")).andExpect(status().isSeeOther());
         mvc.perform(post("/search").cookie(guestCookie).param("taste", "未知")).andExpect(status().isSeeOther());
         mvc.perform(post("/search").cookie(guestCookie).param("keyword", "甘口の話")).andExpect(status().isSeeOther());
         mvc.perform(post("/search").cookie(guestCookie).param("taste", "甘口")
                 .header("User-Agent", "ExampleBot")).andExpect(status().isSeeOther());
-        verifyNoInteractions(recommendations);
+        verify(recommendations).profile(null, guestCookie.getValue());
+        verifyNoMoreInteractions(recommendations);
     }
 
     @Test void rendersEachActualMatchingReasonOnlyOnThePersonalizedResults() throws Exception {

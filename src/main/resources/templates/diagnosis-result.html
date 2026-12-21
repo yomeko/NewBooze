@@ -50,7 +50,7 @@
                     th:attr="aria-label=|${item.sake.name}を${favorite ? '保存から外す' : '保存する'}|"
                     th:text="${saved ? (favorite ? 'お気に入り登録済み（解除）' : 'お気に入りに追加') : (favorite ? '保存済み（解除）' : '気になる銘柄に保存')}">お気に入りに追加</button>
           </form>
-              <a class="result-save-entry" th:if="${state.first}" href="#result-save" th:text="${saved or guestSaved} ? 'この結果の保存を確認する' : '診断結果を保存する'">診断結果を保存する</a>
+              <a class="result-save-entry" th:if="${state.first}" href="#result-save" th:text="${saved or guestSaved} ? '保存した結果を確認する' : '保存状況を確認する'">保存状況を確認する</a>
             </div>
           </div>
           <div class="recommendation-comparison" th:if="${state.first}">
@@ -76,18 +76,18 @@
     </div>
   </section>
   <section class="result-save" id="result-save" tabindex="-1" aria-labelledby="result-save-title">
-    <h2 id="result-save-title">この結果を残す</h2>
+    <h2 id="result-save-title">診断結果の保存状況</h2>
   <div class="auth-alert success" th:if="${saved}">
     <p th:text="${hasPreferences} ? '今回の回答と好みの点数を保存しました。' : '今回の回答を保存しました。好みの点数は追加していません。'"></p>
     <p>保存済みの好みは、今回出た特徴の点数だけを更新し、今回出なかった過去の特徴は残します。そのため、<a th:href="@{/mypage#taste}">マイページの保存された傾向</a>には、この結果にない特徴も表示されます。</p>
     <p><a th:href="@{/mypage/diagnosis-history}">診断履歴で回答を確認する</a></p>
   </div>
-  <p class="muted" th:if="${guestSaved}">今回の結果を<a th:href="@{/guest}">このブラウザの記録</a>に保存しました。</p>
+  <p class="muted" th:if="${guestSaved}">今回の結果を<a th:href="@{/guest}">このブラウザの記録</a>に自動保存しました。</p>
   <p class="auth-alert" role="alert" th:if="${guestError}" th:text="${guestError}"></p>
-  <form th:if="${!saved and !guestSaved}" th:action="@{/diagnosis/save-guest}" method="post">
+  <form th:if="${!saved and !guestSaved and !guestActive and cookieUnavailable != true}" th:action="@{/diagnosis/save-guest}" method="post">
     <input type="hidden" name="resultId" th:value="${resultId}">
-    <p class="muted" th:unless="${guestActive}">ブラウザ保存を始めると、サービス提供期間内で最長<span th:text="${retentionDays}">30</span>日間、結果や気になる銘柄を開けます。サービス終了後、Cookieの削除、期限切れ、別のブラウザ・端末では開けません。<a th:href="@{/about#about-period}">サービスの期間を確認する</a></p>
-    <button class="button" type="submit">診断結果をこのブラウザに保存する</button>
+    <p class="muted" th:unless="${guestActive}">保存すると、サービス提供期間内で最長<span th:text="${retentionDays}">30</span>日間、結果や気になる銘柄を開けます。サービス終了後、Cookieの削除、期限切れ、別のブラウザ・端末では開けません。<a th:href="@{/about#about-period}">サービスの期間を確認する</a></p>
+    <button class="button" type="submit">保存を再試行する</button>
     <a th:href="@{/privacy#privacy-guest}">保存と集計について</a>
   </form>
   </section>

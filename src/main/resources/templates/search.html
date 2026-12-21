@@ -20,11 +20,12 @@
   <h1>日本酒をさがす</h1>
   <p class="lead">銘柄名や味の特徴・風味から、気になる日本酒を探せます。</p>
   <p class="muted" th:if="${guestEntry}">
-    気になる銘柄の保存：<a th:href="@{/guest(next='search')} + '&amp;' + ${searchQuery}">登録せずに試す</a>
+    味や香りのタグで検索すると、そのタグを自動保存しておすすめに使います。<a th:href="@{/privacy#privacy-guest}">Cookieと保存期間について</a>
   </p>
 
-  <!-- 保存を始めた利用者の検索ボタンだけを関心として扱う。結果URLは引き続き共有できる。 -->
-  <form class="search-form" method="get" th:method="${guestEntry ? 'get' : 'post'}"
+  <p class="auth-alert" role="alert" th:if="${guestSearchError}" th:text="${guestSearchError}"></p>
+  <!-- タグの記録は検索ボタンの送信時だけ。結果の閲覧とページ送りにはGETを使う。 -->
+  <form class="search-form" method="post"
         th:action="@{/search}" aria-label="検索条件">
     <div class="search-field">
       <label for="search-keyword">キーワード</label>
@@ -70,7 +71,7 @@
           <label for="search-sort">並び順</label>
           <select id="search-sort" name="sort">
             <option value="standard" th:selected="${selectedSort == 'standard'}">標準順</option>
-            <option value="recommended" th:unless="${guestEntry}" th:selected="${selectedSort == 'recommended'}">好みに合わせた順</option>
+            <option value="recommended" th:selected="${selectedSort == 'recommended'}">好みに合わせた順</option>
             <option value="ratingDesc" th:selected="${selectedSort == 'ratingDesc'}">平均評価が高い順</option>
             <option value="ratingAsc" th:selected="${selectedSort == 'ratingAsc'}">平均評価が低い順</option>
             <option value="reviewCount" th:selected="${selectedSort == 'reviewCount'}">評価件数が多い順</option>
@@ -81,7 +82,7 @@
         </div>
       </div>
       <p class="search-price-note">価格帯・価格順は、720ml一本の掲載価格でそろえます。容量や価格が未確認の銘柄は価格比較の対象外です。</p>
-      <p class="search-price-note" th:unless="${guestEntry}">「好みに合わせた順」は診断や保存した銘柄を手がかりにします。手がかりが足りない場合は標準順です。</p>
+      <p class="search-price-note">「好みに合わせた順」は診断や保存した銘柄、最近検索したタグを手がかりにします。手がかりが足りない場合は標準順です。</p>
     </details>
     <div class="search-actions">
       <button class="button primary">検索</button>
