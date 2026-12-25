@@ -2,10 +2,14 @@ package com.example.demo.controller;
 
 import com.example.demo.config.PublicationInformation;
 import com.example.demo.config.SecurityConfig;
+import com.example.demo.entity.User;
 import com.example.demo.model.Sake;
+import com.example.demo.security.CustomUserDetails;
 import com.example.demo.repository.UserRepository;
 import com.example.demo.security.AuthenticationRateLimiter;
 import com.example.demo.service.AnalyticsService;
+import com.example.demo.service.GuestAccess;
+import jakarta.servlet.http.Cookie;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.service.SakeDiscoveryService;
 import java.net.URI;
@@ -25,6 +29,7 @@ import org.springframework.mock.web.MockHttpSession;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -42,12 +47,60 @@ class GachaPageTests {
 
     @ParameterizedTest
     @ValueSource(strings = {"/", "/gacha"})
+    void loggedInMemberIgnoresGuestCookieEvenWithoutSavedPreferences(String path) throws Exception {
+        var member = new User();
+        member.setId(7L);
+        member.setName("テスト");
+        member.setEmail("test@example.invalid");
+        member.setPasswordHash("test");
+        when(users.findById(7L)).thenReturn(Optional.of(member));
+        mvc.perform(get(path).param("draw", java.util.UUID.randomUUID().toString())
+                .with(user(new CustomUserDetails(member))).cookie(new Cookie(GuestAccess.COOKIE_NAME, "a".repeat(43))))
+                .andExpect(status().isOk());
+        verify(discovery).discoverForMember(7L);
+        verify(discovery, never()).discoverForGuest(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/gacha"})
+    void onlyValidGuestCookiesReachGuestDraws(String path) throws Exception {
+        String token = "a".repeat(43);
+        String draw = java.util.UUID.randomUUID().toString();
+        mvc.perform(get(path).param("draw", draw).cookie(new Cookie(GuestAccess.COOKIE_NAME, token)))
+                .andExpect(status().isOk());
+        mvc.perform(get(path).param("draw", draw).cookie(new Cookie(GuestAccess.COOKIE_NAME, "bad")))
+                .andExpect(status().isOk());
+        verify(discovery).discoverForGuest(token);
+        verify(discovery).discoverForGuest(null);
+        verify(discovery, never()).discoverForMember(anyLong());
+    }
+
+    @Test void changingGuestCookieSeparatesCachedDrawsAndNewDrawsReadTheDiagnosisAgain() throws Exception {
+        var session = new MockHttpSession();
+        String draw = java.util.UUID.randomUUID().toString();
+        String a = "a".repeat(43), b = "b".repeat(43);
+        var first = new SakeDiscoveryService.Discovery(sake(30, "一本目"), null);
+        var second = new SakeDiscoveryService.Discovery(sake(31, "二本目"), null);
+        when(discovery.discoverForGuest(a)).thenReturn(Optional.of(first));
+        when(discovery.discoverForGuest(b)).thenReturn(Optional.of(second));
+        for (String token : List.of(a, b, a)) {
+            mvc.perform(get("/gacha").session(session).param("draw", draw).cookie(new Cookie(GuestAccess.COOKIE_NAME, token)))
+                    .andExpect(model().attribute("discovery", token.equals(a) ? first : second));
+        }
+        mvc.perform(get("/gacha").session(session).param("draw", java.util.UUID.randomUUID().toString())
+                .cookie(new Cookie(GuestAccess.COOKIE_NAME, a))).andExpect(status().isOk());
+        verify(discovery, times(2)).discoverForGuest(a);
+        verify(discovery).discoverForGuest(b);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/gacha"})
     void anonymousPagesReuseThePairDetailsAndEvidence(String path) throws Exception {
         var reference = new SakeDiscoveryService.MajorReference("比較の定番", "公式情報と取扱店を確認",
                 "https://example.com/product", "https://example.com/shops", "2026-10-09");
         var pair = new SakeDiscoveryService.Discovery(sake(30, "発見した一本"),
                 new SakeDiscoveryService.MajorMatch(sake(1, "比較の定番"), 1, List.of("甘口"), reference));
-        when(discovery.discover()).thenReturn(Optional.of(pair));
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(pair));
         when(discovery.majorReferences()).thenReturn(List.of(reference));
 
         var rendered = mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk())
@@ -68,7 +121,7 @@ class GachaPageTests {
         } else {
             assertThat(rendered).doesNotContain("/css/gacha.css", "gacha-draw-controls", "gacha-term-help");
         }
-        verify(discovery).discover();
+        verify(discovery).discoverForGuest(null);
         verify(discovery).majorReferences();
     }
 
@@ -82,7 +135,7 @@ class GachaPageTests {
         var comparison = new Sake(31, "比較", "", "", "純米", "", 15, 0,
                 "【商品詳細】 javascript:alert(1)", "", Map.of(), null, 0);
         var ref = new SakeDiscoveryService.MajorReference("比較", "理由", "https://example.com", "https://example.com", "2026-12-10");
-        when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected,
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected,
                 new SakeDiscoveryService.MajorMatch(comparison, 1, List.of("甘口"), ref))));
         when(discovery.majorReferences()).thenReturn(List.of());
         mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk())
@@ -102,7 +155,7 @@ class GachaPageTests {
                 "商品紹介。【購入先：商品購入ページ】" + url + "　在庫は購入時に確認。"
                 + "【価格対象：300ml】公式通販の税込表示。【商品詳細】" + url,
                 "", Map.of(), null, 0);
-        when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected, null)));
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected, null)));
         String html = mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(html).containsOnlyOnce("href=\"" + url + "\"")
@@ -129,12 +182,12 @@ class GachaPageTests {
     @ParameterizedTest
     @ValueSource(strings = {"/", "/gacha"})
     void missingComparisonAndEmptyCatalogKeepTheirExistingGuidance(String path) throws Exception {
-        when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(sake(30, "一本だけ"), null)));
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(sake(30, "一本だけ"), null)));
         mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("似ているメジャー銘柄は準備中です")))
                 .andExpect(content().string(containsString("href=\"/search\">ほかの日本酒をさがす")));
 
-        when(discovery.discover()).thenReturn(Optional.empty());
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.empty());
         mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("日本酒の登録を準備しています")))
                 .andExpect(content().string(not(containsString("class=\"sake-card\""))))
@@ -144,7 +197,7 @@ class GachaPageTests {
     @ParameterizedTest
     @ValueSource(strings = {"/", "/gacha"})
     void redrawRunsTheExistingServiceAgainAndStaysOnTheSamePage(String path) throws Exception {
-        when(discovery.discover()).thenReturn(
+        when(discovery.discoverForGuest(null)).thenReturn(
                 Optional.of(new SakeDiscoveryService.Discovery(sake(30, "最初の一本"), null))).thenReturn(
                 Optional.of(new SakeDiscoveryService.Discovery(sake(31, "次の一本"), null)));
         var first = mvc.perform(get(path).param("draw", "11111111-1111-1111-1111-111111111111")).andExpect(status().isOk()).andReturn();
@@ -155,7 +208,7 @@ class GachaPageTests {
                 .andExpect(content().string(containsString("href=\"" + path + "?draw=")))
                 .andReturn();
         assertThat(next.getModelAndView().getModel().get("nextDraw")).isNotEqualTo(draw);
-        verify(discovery, times(2)).discover();
+        verify(discovery, times(2)).discoverForGuest(null);
     }
 
     private static Sake sake(long id, String name) {
@@ -170,7 +223,7 @@ class GachaPageTests {
                 new SakeDiscoveryService.MajorMatch(sake(1, "最初の比較"), 1, List.of("甘口"), reference));
         var second = new SakeDiscoveryService.Discovery(sake(31, "次の一本"),
                 new SakeDiscoveryService.MajorMatch(sake(2, "次の比較"), 1, List.of("甘口"), reference));
-        when(discovery.discover()).thenReturn(Optional.of(first), Optional.of(second));
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(first), Optional.of(second));
         String firstDraw = java.util.UUID.randomUUID().toString();
         var initial = mvc.perform(get("/gacha").param("draw", firstDraw).session(session)).andExpect(status().isOk()).andReturn();
         String draw = initial.getModelAndView().getModel().get("nextDraw").toString();
@@ -181,33 +234,33 @@ class GachaPageTests {
                 .andExpect(model().attribute("discovery", second));
         mvc.perform(get("/gacha").session(session).param("draw", "not-a-draw"))
                 .andExpect(model().attribute("awaitingDraw", true));
-        verify(discovery, times(2)).discover();
+        verify(discovery, times(2)).discoverForGuest(null);
     }
 
     @Test void drawsArePerSessionAndHomeStillRedrawsOnEveryVisit() throws Exception {
         var first = new SakeDiscoveryService.Discovery(sake(30, "一本目"), null);
         var second = new SakeDiscoveryService.Discovery(sake(31, "二本目"), null);
-        when(discovery.discover()).thenReturn(Optional.of(first), Optional.of(second));
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(first), Optional.of(second));
         mvc.perform(get("/gacha").param("draw", "11111111-1111-1111-1111-111111111111").session(new MockHttpSession())).andExpect(model().attribute("discovery", first));
         mvc.perform(get("/gacha").param("draw", "11111111-1111-1111-1111-111111111111").session(new MockHttpSession())).andExpect(model().attribute("discovery", second));
         var home = new MockHttpSession();
         mvc.perform(get("/").session(home));
         mvc.perform(get("/").session(home));
-        verify(discovery, times(4)).discover();
+        verify(discovery, times(4)).discoverForGuest(null);
     }
 
     @Test void oldDrawsAreBoundedAndAnEmptyCatalogCanRecover() throws Exception {
         var session = new MockHttpSession();
         var result = new SakeDiscoveryService.Discovery(sake(30, "登録された一本"), null);
-        when(discovery.discover()).thenReturn(Optional.of(result));
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(result));
         String first = java.util.UUID.randomUUID().toString();
         mvc.perform(get("/gacha").session(session).param("draw", first));
         for (int i = 0; i < 10; i++) mvc.perform(get("/gacha").session(session)
                 .param("draw", java.util.UUID.randomUUID().toString())).andExpect(status().isOk());
         mvc.perform(get("/gacha").session(session).param("draw", first));
-        verify(discovery, times(12)).discover();
+        verify(discovery, times(12)).discoverForGuest(null);
 
-        when(discovery.discover()).thenReturn(Optional.empty(), Optional.of(result));
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.empty(), Optional.of(result));
         var empty = new MockHttpSession();
         mvc.perform(get("/gacha").param("draw", first).session(empty)).andExpect(model().attribute("discovery", nullValue()));
         mvc.perform(get("/gacha").param("draw", first).session(empty)).andExpect(model().attribute("discovery", result));

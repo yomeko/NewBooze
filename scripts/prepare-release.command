@@ -45,6 +45,11 @@ MAIL_HOST=127.0.0.1 MAIL_PORT=1025 ADMIN_BOOTSTRAP_ENABLED=false \
 }
 node --test src/test/js/*.test.cjs >build/release/js.log
 python3 -m unittest discover -s scripts/tests >build/release/python.log 2>&1
+# 既存サーバーのアプリ更新では、通常のローカルDBに触れずにここで終了する。
+if [[ "${1:-}" == "--test-only" ]]; then
+    echo '隔離DBでのテストとJAR作成が完了しました。'
+    exit 0
+fi
 echo '3/4 日本酒6,230件の移行用SQLを作成します。会員・投稿・履歴は対象外です。'
 python3 scripts/prepare-catalog.py "$work"
 echo '4/4 検証用DBに移行SQLを読み込み、会員・アンケート回答0件、日本酒6,230件、旧表なしを照合します。'

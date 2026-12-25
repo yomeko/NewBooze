@@ -20,20 +20,32 @@ import tools.jackson.databind.ObjectMapper;
 public class SakeDiscoveryService {
     private final SakeCatalogService catalog;
     private final UserPreferenceRepository preferences;
+    private final GuestService guests;
     private final Map<String, MajorReference> references;
 
-    public SakeDiscoveryService(SakeCatalogService catalog, UserPreferenceRepository preferences, ObjectMapper mapper,
+    public SakeDiscoveryService(SakeCatalogService catalog, UserPreferenceRepository preferences,
+            GuestService guests, ObjectMapper mapper,
             @Value("${app.major-sake:classpath:data/major-sake.json}") Resource source) throws IOException {
         this.catalog = catalog;
         this.preferences = preferences;
+        this.guests = guests;
         try (var input = source.getInputStream()) {
             references = java.util.Arrays.stream(mapper.readValue(input, MajorReference[].class))
                     .collect(java.util.stream.Collectors.toUnmodifiableMap(MajorReference::name, ref -> ref));
         }
     }
 
-    public Optional<Discovery> discover() {
-        return draw(Map.of());
+    public Optional<Discovery> discoverForGuest(String token) {
+        return draw(guestScores(token));
+    }
+
+    // 検索タグ・お気に入りは使わず、有効なゲストの最新診断だけを反映する。
+    Map<String, Integer> guestScores(String token) {
+        if (token == null) return Map.of();
+        return guests.latestDiagnosis(token).map(GuestService.Diagnosis::preferences)
+                .orElseGet(Map::of).entrySet().stream()
+                .filter(entry -> entry.getValue() > 0)
+                .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     public Optional<Discovery> discoverForMember(long userId) {

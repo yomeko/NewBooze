@@ -12,10 +12,11 @@ import static org.mockito.Mockito.*;
 class SakeDiscoveryServiceTests {
     private final SakeCatalogService catalog = mock(SakeCatalogService.class);
     private final com.example.demo.repository.UserPreferenceRepository preferences = mock();
+    private final GuestService guests = mock();
     private final SakeDiscoveryService service;
 
     SakeDiscoveryServiceTests() throws Exception {
-        service = new SakeDiscoveryService(catalog, preferences, new ObjectMapper(), new ClassPathResource("data/major-sake.json"));
+        service = new SakeDiscoveryService(catalog, preferences, guests, new ObjectMapper(), new ClassPathResource("data/major-sake.json"));
     }
 
     @Test void selectsNearestMajorByTagRatiosAndExcludesSelfAndNonMajor() {
@@ -50,10 +51,10 @@ class SakeDiscoveryServiceTests {
 
     @Test void emptyCatalogAndOneSakeAreHandled() {
         when(catalog.all()).thenReturn(List.of());
-        assertThat(service.discover()).isEmpty();
+        assertThat(service.discoverForGuest(null)).isEmpty();
         Sake single = sake(1, "獺祭 純米大吟醸45", Map.of("甘口", 4));
         when(catalog.all()).thenReturn(List.of(single));
-        var discovery = service.discover().orElseThrow();
+        var discovery = service.discoverForGuest(null).orElseThrow();
         assertThat(discovery.sake()).isEqualTo(single);
         assertThat(discovery.similar()).isNull();
     }
@@ -61,8 +62,32 @@ class SakeDiscoveryServiceTests {
     @Test void discoverySelectsExactlyOneExistingSake() {
         var all = List.of(sake(19, "十九", Map.of()), sake(42, "四十二", Map.of()), sake(95, "九十五", Map.of()));
         when(catalog.all()).thenReturn(all);
-        assertThat(service.discover().orElseThrow().sake()).isIn(all);
+        assertThat(service.discoverForGuest(null).orElseThrow().sake()).isIn(all);
         verify(catalog).all();
+    }
+
+    @Test void latestGuestDiagnosisUsesOnlyPositiveScoresAndTheSameWeightsAsMembers() {
+        var diagnosis = new GuestService.Diagnosis(java.time.LocalDateTime.now(),
+                Map.of("甘口", 4, "辛口", -2, "軽快", 0), List.of(1L));
+        when(guests.latestDiagnosis("guest")).thenReturn(java.util.Optional.of(diagnosis));
+        var scores = service.guestScores("guest");
+        assertThat(scores).containsExactlyEntriesOf(Map.of("甘口", 4));
+        assertThat(SakeDiscoveryService.drawWeight(scores, sake(1, "一致", Map.of("甘口", 3)))).isEqualTo(2);
+        assertThat(SakeDiscoveryService.drawWeight(scores, sake(2, "不一致", Map.of("辛口", 3)))).isEqualTo(1);
+        verify(guests).latestDiagnosis("guest");
+        verifyNoMoreInteractions(guests);
+        verifyNoInteractions(preferences);
+    }
+
+    @Test void noCookieExpiredGuestMissingDiagnosisAndNeutralDiagnosisAreUniform() {
+        assertThat(service.guestScores(null)).isEmpty();
+        verifyNoInteractions(guests);
+        assertThat(service.guestScores("expired")).isEmpty();
+        assertThat(service.guestScores("no-diagnosis")).isEmpty();
+        var neutral = new GuestService.Diagnosis(java.time.LocalDateTime.now(), Map.of("甘口", 0), List.of(2L));
+        when(guests.latestDiagnosis("neutral")).thenReturn(java.util.Optional.of(neutral));
+        assertThat(service.guestScores("neutral")).isEmpty();
+        verifyNoInteractions(preferences);
     }
 
     @Test void tasteBiasKeepsEverySakeEligible() {
@@ -71,7 +96,7 @@ class SakeDiscoveryServiceTests {
         assertThat(SakeDiscoveryService.drawWeight(Map.of("辛口", 5), sake)).isEqualTo(1);
         assertThat(SakeDiscoveryService.drawWeight(Map.of(), sake)).isEqualTo(1);
         when(catalog.all()).thenReturn(List.of(sake));
-        service.discover();
+        service.discoverForGuest(null);
         verifyNoInteractions(preferences);
         assertThat(service.discoverForMember(7).orElseThrow().sake()).isEqualTo(sake);
         verify(preferences).findByIdUserIdOrderByScoreDesc(7L);

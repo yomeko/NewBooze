@@ -1,14 +1,14 @@
 # 一升の出会い 定義書一覧
 
-更新日　2026年12月22日
+更新日　2026年12月25日
 
-利用後アンケートの配置を要件定義書・外部設計書・内部設計書に反映した。DB設計書は第1.0版を据え置いた。提出用の旧版を残し、改版したWordと同名Markdownの本文を照合した。
+ゲストの最新診断を使う抽選を要件定義書・外部設計書・内部設計書に反映した。DB設計書は第1.0版を据え置いた。提出用の旧版を残し、改版したWordと同名Markdownの本文を照合した。
 
 | 資料 | 最新版 | 直前の版 | Word | Markdown |
 |---|---|---|---|---|
-| 要件定義書 | 第3.7版 | 第3.6版 | [提出・編集用](REQUIREMENTS.docx) | [本文](REQUIREMENTS.md) |
-| 外部設計書 | 第2.5版 | 第2.4版 | [提出・編集用](EXTERNAL_DESIGN.docx) | [本文](EXTERNAL_DESIGN.md) |
-| 内部設計書 | 第3.4版 | 第3.3版 | [提出・編集用](INTERNAL_DESIGN.docx) | [本文](INTERNAL_DESIGN.md) |
+| 要件定義書 | 第3.8版 | 第3.7版 | [提出・編集用](REQUIREMENTS.docx) | [本文](REQUIREMENTS.md) |
+| 外部設計書 | 第2.6版 | 第2.5版 | [提出・編集用](EXTERNAL_DESIGN.docx) | [本文](EXTERNAL_DESIGN.md) |
+| 内部設計書 | 第3.5版 | 第3.4版 | [提出・編集用](INTERNAL_DESIGN.docx) | [本文](INTERNAL_DESIGN.md) |
 | DB設計書 | 第1.0版 | 第0.9版 | [提出・編集用](DB_DESIGN.docx) | [本文とER図](DB_DESIGN.md) |
 
 卒業研究フォルダの提出用Wordを同じ内容に更新した。公開確認と検証範囲は [一般公開の切り替えと復元試験](PUBLIC_RELEASE_CHECK.md) を参照。
@@ -19,8 +19,8 @@
 
 | 対象 | 確認結果と主な根拠 |
 |---|---|
-| ガチャ開始と保持 | GachaController。drawなし・UUID形式外は抽選前画面、UUID形式のdrawと匿名・会員IDで最大10結果をHTTPセッションに保持 |
-| 抽選と比較 | HomeController、SakeDiscoveryService。会員の正の保存嗜好がある場合は1＋コサイン類似度で抽選。比較するメジャー候補の選定とは分ける |
+| ガチャ開始と保持 | GachaController。drawなし・UUID形式外は抽選前画面、UUID形式のdrawと匿名・ゲストのCookieのハッシュ値・会員IDの区分で最大10結果をHTTPセッションに保持 |
+| 抽選と比較 | HomeController、SakeDiscoveryService。ゲストの最新診断または会員の保存嗜好に正の点数がある場合は1＋コサイン類似度で抽選。比較するメジャー候補の選定とは分ける |
 | 鏡開きと設定 | sake-discovery.html、gacha-animation.js。演出とスキップの個別設定をlocalStorageで保持し、GIF読込後3600msで結果へ移動 |
 | 写真・購入先・タグ | SakeCatalogService、SakePageService、CatalogMedia、detail.html。DB・詳細JSON・説明文・台帳を用途に応じて補完。写真と紹介の下に味わいタグを配置 |
 | 管理者の認証と監査 | SecurityConfig、AdminTotp、AdminAudit、SecurityEvents。管理者のTOTP、コード再利用防止、監査、設定時の通知、CSP |

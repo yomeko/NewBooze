@@ -1,6 +1,8 @@
 package com.example.demo.controller;
 
+import com.example.demo.service.GuestAccess;
 import com.example.demo.service.SakeDiscoveryService;
+import jakarta.servlet.http.HttpServletRequest;
 import com.example.demo.service.SakeCatalogService;
 import com.example.demo.config.PublicationInformation;
 import org.springframework.stereotype.Controller;
@@ -35,15 +37,14 @@ public class HomeController {
      * ランダムな1銘柄と、それに似たメジャー銘柄をhome.htmlへ渡す。
      */
     @GetMapping("/")
-    public String home(@AuthenticationPrincipal CustomUserDetails principal, Model model) {
-        addDiscovery(model, principal);
-        return "home"; // templates/home.html を返す
-    }
-
-    private void addDiscovery(Model model, CustomUserDetails principal) {
-        model.addAttribute("discovery", (principal == null ? discoveryService.discover() : discoveryService.discoverForMember(principal.getUserId())).orElse(null));
+    public String home(@AuthenticationPrincipal CustomUserDetails principal, HttpServletRequest request, Model model) {
+        var result = principal == null
+                ? discoveryService.discoverForGuest(GuestAccess.token(request))
+                : discoveryService.discoverForMember(principal.getUserId());
+        model.addAttribute("discovery", result.orElse(null));
         model.addAttribute("majorReferences", discoveryService.majorReferences());
         model.addAttribute("nextDraw", java.util.UUID.randomUUID().toString());
+        return "home";
     }
 
     @GetMapping("/guide")

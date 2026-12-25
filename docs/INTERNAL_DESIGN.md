@@ -1,16 +1,16 @@
 # 一升の出会い 内部設計書
 
-版数 第3.4版　更新日 2026年12月22日
+版数 第3.5版　更新日 2026年12月25日
 
 本書はNewBoozeの現行コードを根拠に、DBアクセス、画面、クラス、エンドポイント、推薦処理を説明する。初期の暫定設計を置き換え、DB接続・JPA Entity・会員・レビュー・管理画面の実装を反映する。現行DDLは31テーブルで、2026年11月18日時点の22テーブルに、ゲストの保存・移行集計と会員の検索タグを管理する7テーブル、会員用パスキーと利用後アンケートの各1テーブルを追加した。
 
-確認基準日　2026年12月22日。隔離環境でアンケートの表示位置と回答画面への移動を確認した。公開時の確認記録はPUBLIC_RELEASE_CHECK.mdを参照する。
+確認基準日　2026年12月25日。ガチャの抽選処理と利用者の区分を単体テストとMockMvcで確認した。公開時の確認記録はPUBLIC_RELEASE_CHECK.mdを参照する。
 
 ## 1 文書の位置づけ
 
 ### 1.1 目的と対象
 
-要件定義書 第3.7版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第2.5版、DB設計は第1.0版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
+要件定義書 第3.8版の実装を開発チームが把握し、保守と発表の根拠に使えるようにする。関連する外部設計は第2.6版、DB設計は第1.0版を参照する。対象はcom.example.demo配下、テンプレート、静的資産、dataのSQL、JSON設定。診断履歴、飲酒投稿と通報対応、カタログを使う特集画面も対象とする。
 
 ### 1.2 更新方針と開発体制
 
@@ -122,7 +122,7 @@ DrinkPostControllerとAdminPostReportControllerはDrinkPostServiceを使う。�
 | 画面とテンプレート | 主要内容 |
 |---|---|
 | ホーム home.html | 診断・検索・利用後アンケート、3トピック、ガイド導線、ランダム1件と類似メジャー1件 |
-| お酒ガチャ gacha.html | 既存抽選・比較・出典、抽選前画面、会員別抽選、最大10回分保持、上部の再抽選、鏡開きと演出設定、用語の開閉 |
+| お酒ガチャ gacha.html | 既存抽選・比較・出典、抽選前画面、利用者別抽選、最大10回分保持、上部の再抽選、鏡開きと演出設定、用語の開閉 |
 | ガイド guide.html | 6段階の目次・本文・次の段階・出典、銘柄と元画面への戻り先 |
 | 検索 search.html | 現在の検索条件の表示・保持、条件解除、6件のページング |
 | 商品 detail.html | 基本情報と容量別価格、紹介、タグ、購入先、レビューとお気に入り |
@@ -261,7 +261,7 @@ Thymeleafの画面遷移を伴うHTTPエンドポイントとして定義する�
 | メソッド | URL | 処理 |
 |---|---|---|
 | GET | / | HomeControllerのランダム比較 |
-| GET | /gacha | drawなしは抽選前、UUID形式のdrawは会員・匿名を区別して抽選結果を最大10件保持 |
+| GET | /gacha | drawなしは抽選前、UUID形式のdrawは会員・ゲスト・匿名を区別して抽選結果を最大10件保持 |
 | POST | /search | 明示したタグ検索を記録し、条件付きGETへ移動 |
 | GET | /guest | このブラウザの記録、自動保存の案内 |
 | POST | /guest/start | 旧画面との互換用に保存を開始し指定画面へ移動 |
@@ -345,11 +345,11 @@ recommendは銘柄のタグ得点とのコサイン類似度を降順、同点�
 
 ### 7.2 ホーム・お酒ガチャの抽選とメジャー候補
 
-HomeControllerはGET /の表示ごとにaddDiscoveryを呼び、未ログインならdiscover、会員ならdiscoverForMember(userId)で抽選する。専用のGachaControllerはdrawがUUID形式でない場合awaitingDraw=trueを返して抽選前画面を表示する。UUID形式の場合だけ小文字化し、匿名はguest、会員はmember:会員IDを前置したキーを作る。drawは乱数の種やDB保存IDではない。
+HomeControllerはGET /の表示ごとに未ログインならdiscoverForGuest(token)、会員ならdiscoverForMember(userId)で抽選する。専用のGachaControllerはdrawがUUID形式でない場合awaitingDraw=trueを返して抽選前画面を表示する。UUID形式の場合だけ小文字化し、匿名はanonymous、ゲストはguest:Cookieのハッシュ値、会員はmember:会員IDを前置したキーを作る。drawは乱数の種やDB保存IDではない。
 
 GachaControllerはHTTPセッション内のLinkedHashMapにキーとDiscoveryを最大10件保持する。同じキーの結果を再利用し、新しいキーだけで利用者に応じた抽選を行う。上限超過は挿入順で最古の結果を除く。同一セッションは同期して重複抽選を防ぎ、空結果は保持しない。セッション失効・上限超過で失われた結果は再抽選する。
 
-SakeDiscoveryServiceはcatalog.allで候補を取得する。未ログイン・正の嗜好なしはThreadLocalRandom.nextIntで等確率に選ぶ。会員はUserPreferenceRepositoryから正の嗜好を読み、各候補のweight=1+cosine(嗜好,銘柄タグ)を計算する。全weightの合計からnextDoubleで抽選位置を取り、累積重みで1件を選ぶ。類似度は0〜1、重みは1〜2で、各確率はweight/合計となる。価格・レビュー・ゲストの診断や検索関心はこの重みに使わない。選択銘柄とsimilarMajorの比較候補をDiscoveryで返す。
+SakeDiscoveryServiceはcatalog.allで候補を取得する。ゲストはGuestAccess.tokenでCookieを検証し、GuestService.latestDiagnosisから有効期間内の最新診断を取得する。会員はCookieを使わずUserPreferenceRepositoryを参照する。正の点数のみを残し、未診断・期限切れなどで残らなければThreadLocalRandom.nextIntで等確率に選ぶ。正の点数があれば各候補のweight=1+cosine(嗜好,銘柄タグ)を計算する。全weightの合計からnextDoubleで抽選位置を取り、累積重みで1件を選ぶ。類似度は0〜1、重みは1〜2で、各確率はweight/合計となる。価格・レビュー・ゲストの保存銘柄や検索関心はこの重みに使わない。選択銘柄とsimilarMajorの比較候補をDiscoveryで返す。
 
 home.htmlとgacha.htmlはfragments/sake-discovery.htmlを共有する。専用画面の結果上部にnextDrawを使う再抽選リンクを置く。共通タグ直後のdetailsでTastePresentation.termDescriptionを表示し、用語と詳細リンクを個別に操作できる。gacha.cssは専用画面で使う。鏡開きと演出設定はホーム・専用画面で共有し、gacha-animation.jsを読み込む。
 
@@ -418,6 +418,8 @@ Gradleの全テストでDB接続・表示・権限・保存・画像等を検証
 残る確認は本番メールの実受信、管理者の認証後の操作、定期バックアップの実行、終了時の停止・削除、公開期間の利用者調査である。
 
 ## 9 改版履歴
+
+2026年12月25日　第3.5版　ホームと専用ガチャにゲストの最新診断を反映し、抽選結果をゲストごとに区別した。
 
 2026年12月22日　第3.4版　ホームと診断結果で共通のアンケートリンクを使い、メニュー内の表示順を変更した。
 

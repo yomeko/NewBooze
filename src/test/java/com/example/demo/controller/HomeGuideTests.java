@@ -69,7 +69,7 @@ class HomeGuideTests {
         Sake selected = sake(30, "発見した一本");
         var reference = new SakeDiscoveryService.MajorReference("比較の定番", "公式情報と取扱店を確認",
                 "https://example.com/product", "https://example.com/shops", "2026-10-09");
-        when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected,
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(selected,
                 new SakeDiscoveryService.MajorMatch(sake(1, "比較の定番"), 1, List.of("甘口"), reference))));
         when(discovery.majorReferences()).thenReturn(List.of(reference));
         mvc.perform(get("/")).andExpect(status().isOk())
@@ -83,10 +83,10 @@ class HomeGuideTests {
 
     @Test void unavailableComparisonAndEmptyCatalogRemainReadable() throws Exception {
         when(discovery.majorReferences()).thenReturn(List.of());
-        when(discovery.discover()).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(sake(30, "一本だけ"), null)));
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.of(new SakeDiscoveryService.Discovery(sake(30, "一本だけ"), null)));
         mvc.perform(get("/")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("似ているメジャー銘柄は準備中です")));
-        when(discovery.discover()).thenReturn(Optional.empty());
+        when(discovery.discoverForGuest(null)).thenReturn(Optional.empty());
         mvc.perform(get("/")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("日本酒の登録を準備しています")));
     }
