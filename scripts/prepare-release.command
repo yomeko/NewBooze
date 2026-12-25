@@ -6,7 +6,9 @@ cd "$(dirname "$0")/.."
 export PATH="/opt/homebrew/opt/mariadb@10.11/bin:/opt/homebrew/bin:$PATH"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 mkdir -p build/release
-exec > >(tee build/release/preparation.log) 2>&1
+if [[ "${1:-}" != "--test-only" ]]; then
+    exec > >(tee build/release/preparation.log) 2>&1
+fi
 trap 'echo "準備を中断しました。失敗した行 $LINENO"' ERR
 work=$(mktemp -d /tmp/nb-test.XXXXXXXX)
 pid=''
