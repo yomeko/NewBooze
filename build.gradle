@@ -2,7 +2,7 @@ plugins {
 	id 'java'
 	// Spring Bootの各種プラグイン。バージョン管理・実行可能jar化・依存関係の
 	// バージョン統一(BOM)機能などを提供する
-	id 'org.springframework.boot' version '4.1.1'
+	id 'org.springframework.boot' version '4.1.4'
 	id 'io.spring.dependency-management' version '1.1.7'
 }
 

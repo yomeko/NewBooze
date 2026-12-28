@@ -168,3 +168,9 @@ CSRF検証後の次のPOSTを、認証・メール送信より前に制限しま
 公開HTTPS環境、信頼するプロキシ、新管理者の本番用資格情報の設定、実Gmailでの再設定メール受信は未確認。旧管理者レコードの自動削除や、既存会員のパスワード変更は行っていない。公開前に上記の運用手順を実施する。
 
 参照した資料： [OWASP Forgot Password Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)、[Spring Security Servlet Architecture](https://docs.spring.io/spring-security/reference/servlet/architecture.html)（確認日：2026-10-21）。
+
+## 2026年12月22日の依存ライブラリ保守
+
+- Spring Bootを4.1.1から4.1.4へ更新し、同じ4.1系のBOMによりJackson 2.21.9／3.1.9、Tomcat 11.0.30を採用する。個別のバージョン固定やアプリの機能・DB構造の変更は行わない。設計書の4.1.1表記は改版時点の基準版であり、実際のビルドには `build.gradle` を参照する。
+- 確認手順：`./gradlew -Ppasskeys test --tests 'com.example.demo.security.*' dependencyInventory bootJar`、`python3 scripts/check-dependencies.py build/dependencies.tsv`。依存解決版とJARの内容、通常版・パスキー版の回帰テスト、最新の照合結果を確認してから公開環境への反映を判断する。
+- 出典：[Spring Boot 4.1.4 リリース](https://github.com/spring-projects/spring-boot/releases/tag/v4.1.4)、[Tomcat 11 セキュリティ情報](https://tomcat.apache.org/security-11.html)（確認日：2026-12-22）。
