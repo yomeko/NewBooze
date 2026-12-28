@@ -37,6 +37,7 @@ class DrinkPostIntegrationTests {
     private static final String PASSWORD = "drink-post-test-password";
     private static final AtomicInteger CLIENT_SEQUENCE = new AtomicInteger(100);
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.example.demo.security.AdminTotp totp;
     @Autowired private MockMvc mvc;
     @Autowired private UserRepository users;
     @Autowired private PasswordEncoder encoder;
@@ -182,9 +183,10 @@ class DrinkPostIntegrationTests {
         user.setAdmin(admin);
         user = users.saveAndFlush(user);
         testUserIds.add(user.getId());
+        if (admin) org.mockito.Mockito.when(totp.verify(user.getId(), "123456")).thenReturn(true);
         String ip = "198.51.100." + CLIENT_SEQUENCE.incrementAndGet();
         var login = mvc.perform(post("/login").with(request -> { request.setRemoteAddr(ip); return request; })
-                .with(csrf()).param("username", user.getEmail()).param("password", PASSWORD))
+                .with(csrf()).param("username", user.getEmail()).param("password", PASSWORD).param("adminCode", admin ? "123456" : ""))
                 .andExpect(authenticated().withUsername(user.getEmail())).andReturn();
         return new Account(user, (MockHttpSession) login.getRequest().getSession(false));
     }
